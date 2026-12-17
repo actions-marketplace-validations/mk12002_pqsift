@@ -35,3 +35,5 @@ No server, no account, no runtime dependencies, and a scan never uses the networ
 - [Gaps and roadmap](GAPS.md)
 
 Source and changelog: <https://github.com/mk12002/pqsift>
+
+Created and maintained by [Mohit Kumar](https://github.com/mk12002).

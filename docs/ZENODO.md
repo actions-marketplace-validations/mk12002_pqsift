@@ -15,9 +15,9 @@ keywords. Zenodo uses that file and ignores `CITATION.cff`, so change both toget
    Zenodo → *Settings → GitHub*).
 2. On the Zenodo **GitHub** page, find `mk12002/pqsift` and flip its toggle **On**. This
    tells Zenodo to archive future releases of this repo.
-3. (Optional) Pre-reserve a concept DOI so you can put the badge in the README before the
-   first release: Zenodo → *New upload → Reserve DOI*. Otherwise the DOI appears after the
-   first release.
+
+The DOI appears after the release. Zenodo can't reserve one in advance for releases that come from
+GitHub.
 
 ## Cut the release that gets archived
 

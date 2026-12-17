@@ -1,5 +1,8 @@
 # Contributing to pqsift
 
+pqsift was created and is maintained by [Mohit Kumar](https://github.com/mk12002). You keep the
+copyright on what you contribute and license it under Apache-2.0, like the rest of the project.
+
 The two intended extension seams are **detectors** (new languages/artifact types) and the
 **knowledge base** (new algorithms). Everything else — scoring, models, emitters — should
 rarely need to change.

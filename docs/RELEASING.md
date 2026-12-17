@@ -36,7 +36,7 @@ the README and in `docs/` have to follow.
 6. Merge through a pull request, then tag the result on `main`:
 
     ```bash
-    git tag vX.Y.Z
+    git tag -a vX.Y.Z -m "pqsift X.Y.Z"
     git push origin vX.Y.Z
     ```
 

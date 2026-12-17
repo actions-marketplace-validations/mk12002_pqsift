@@ -9,7 +9,8 @@ vulnerability.
 
 Please report suspected vulnerabilities privately via GitHub's **Report a vulnerability**
 button (Security tab → Advisories) rather than a public issue. Include reproduction steps and
-the affected version. We aim to acknowledge within 72 hours and to ship a fix or mitigation
+the affected version. Reports go to the maintainer,
+[Mohit Kumar](https://github.com/mk12002). We aim to acknowledge within 72 hours and to ship a fix or mitigation
 before any public disclosure. Coordinated disclosure is welcomed and credited.
 
 ## Threat model (summary)

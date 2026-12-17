@@ -1,6 +1,7 @@
 site_name: pqsift
 site_description: Find the cryptography in your code, see what quantum computers will break, and get a plan to fix it.
 site_author: Mohit Kumar
+copyright: Copyright &copy; 2026 Mohit Kumar and pqsift contributors. Apache-2.0.
 site_url: https://mk12002.github.io/pqsift/
 repo_url: https://github.com/mk12002/pqsift
 repo_name: mk12002/pqsift

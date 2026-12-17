@@ -130,6 +130,7 @@ def emit(cbom: CBOM) -> str:
                 "tool": {
                     "driver": {
                         "name": "pqsift",
+                        "organization": "Mohit Kumar",
                         "version": cbom.tool_version,
                         "informationUri": "https://github.com/mk12002/pqsift",
                         "rules": [rules[k] for k in sorted(rules)],

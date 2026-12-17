@@ -193,7 +193,12 @@ def emit(cbom: CBOM) -> str:
             "timestamp": cbom.generated_at,
             "tools": {
                 "components": [
-                    {"type": "application", "name": "pqsift", "version": cbom.tool_version}
+                    {
+                        "type": "application",
+                        "publisher": "Mohit Kumar",
+                        "name": "pqsift",
+                        "version": cbom.tool_version,
+                    }
                 ]
             },
         },

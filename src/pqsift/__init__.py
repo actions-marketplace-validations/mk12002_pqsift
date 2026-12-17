@@ -9,6 +9,7 @@ NIST post-quantum standards (FIPS 203/204/205).
 import logging
 
 __version__ = "0.5.0"
+__author__ = "Mohit Kumar"
 
 # Library best practice: attach a NullHandler so importing pqsift as a library
 # never emits log output unless the caller configures logging (the CLI does this

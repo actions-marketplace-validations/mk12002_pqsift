@@ -9,6 +9,8 @@
 > scanner) is the stronger novelty candidate; pqsift's ceiling is a solid tool paper.
 > This outline is optional — the DOI'd release + docs site may be sufficient.
 
+**Author:** Mohit Kumar
+
 ## Suggested title
 
 *pqsift: A Zero-Dependency, Prioritized Cryptographic Bill of Materials Generator for

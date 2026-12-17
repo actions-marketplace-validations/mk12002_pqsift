@@ -12,18 +12,33 @@ order. ⬜ needs your account and a click. ✅ is already done in the repository
 | [E](#e-right-after-the-release) | Marketplace, DOI, badges, directories | 1 hour |
 | [F](#f-promote-it) | Promote it | About three weeks |
 | [G](#g-keep-it-alive) | Keep it alive | Ongoing |
-| [H](#h-when-something-goes-wrong) | When something goes wrong | |
+| [H](#h-papers-arxiv-and-journals) | Papers: arXiv and journals | Later |
+| [I](#i-when-something-goes-wrong) | When something goes wrong | |
+| [J](#j-what-was-done-and-why-it-stands-out) | What was done, and why it stands out | For your CV and interviews |
 
 The times are estimates for a person doing it for the first time.
 
-**The order that matters:** send the private reports → rename the repository → push → set up PyPI →
-tag → check the install → only then promote.
+**Publish first, today if you can.** The public README already tells people to run
+`pip install pqsift`, and that name is still free on PyPI. Until your first upload, anyone could
+register it, and people would install *their* code. The short way there:
 
-**Do parts B to D in one sitting.** The README tells people to run `pip install pqsift`. Until
-your first upload, anyone could register that name on PyPI and people would install *their* code.
+1. [B1](#b1-rename-the-repository-) Rename the repository → push
+2. [D1](#d1-tell-pypi-to-expect-you-) and [D2](#d2-require-your-approval-for-each-upload-) Set up PyPI
+3. [D5](#d5-switch-on-zenodo-to-get-a-doi-) Switch on Zenodo, so this release gets a DOI
+4. [D4](#d4-set-the-date-) and [D6](#d6-merge-tag-publish-) Set the date, tag, approve
+5. [D7](#d7-check-it-as-a-stranger-would-) Check that it installs
 
-**Where things stood on 17 December 2026:** version 0.5.0 is finished on your computer, but not
-pushed. The repository still has its old name, Lattice, and nothing is on PyPI.
+If you take this short way, leave C6 for afterwards. Everything else in parts A and C can follow in
+the next days, and promotion in February. Send the private reports (A2) before you promote.
+
+**Where things stood on the evening of 17 December 2026**
+
+| | |
+|---|---|
+| ✅ | 0.5.0 is on GitHub. All checks pass: Linux, Windows, macOS, accuracy, security, website |
+| ✅ | Your private email address is set for new commits in this folder |
+| ⬜ | The repository is still called Lattice |
+| ⬜ | Nothing is on PyPI, and there is no release, no DOI and no description yet |
 
 **This file is public.** Projects with a weakness that isn't fixed yet are never named here.
 
@@ -52,35 +67,81 @@ Send them **before** you promote anything:
   still wait until every report is out.
 - The clock for the best story you have ([F3](#f3-the-discovery-story-waits)) starts when you send.
 
-### A3. Keep your email address private ⬜
+### A3. Keep your email address private
 
-Every commit shows the address in your git settings, to everyone, forever. To hide it from now on:
+✅ New commits in this folder use `101984997+mk12002@users.noreply.github.com`. They still count on
+your GitHub profile.
 
-1. GitHub → **Settings** → **Emails** → tick **Keep my email addresses private** and **Block command
-   line pushes that expose my email**. Copy the address ending in `@users.noreply.github.com`.
-2. In this folder, with your own address:
+- ⬜ **Switch it on at GitHub too:** **Settings** → **Emails** → tick **Keep my email addresses
+  private** and **Block command line pushes that expose my email**. This also covers merges you click
+  on the website.
+- ⬜ **Your other projects:** the setting above is for this folder only. For all of them:
+  ```sh
+  git config --global user.email "101984997+mk12002@users.noreply.github.com"
+  ```
+- Earlier commits show your real address, and they are public. Don't rewrite them: that breaks links,
+  other people may have copies anyway, and the history is your dated record of the work.
+
+### A4. Claim the project as yours
+
+Nobody hands out a certificate for a software project. Your claim rests on a name in the files, dates
+that others keep, and accounts that only you control.
+
+**Your name in the files ✅**
+
+| Where | Who sees it |
+|---|---|
+| `LICENSE` and `NOTICE` | Anyone who passes the code on. Apache-2.0 says they must keep the copyright notices and the text of `NOTICE`. This is your strongest protection |
+| `pyproject.toml` | The PyPI page: author and maintainer |
+| README, website, release text | Every visitor |
+| `CITATION.cff`, `.zenodo.json` | People who cite it. The DOI record carries your name |
+| `action.yml`, `Dockerfile` | The Marketplace and the container image |
+| Every HTML report, CBOM and SARIF file | Everyone who reads a result |
+| `.github/CODEOWNERS` | GitHub asks you to review every pull request |
+
+**Dates and accounts ⬜**
+
+1. **Git history** ✅ The first commit is from 14 July 2026, on GitHub, under your account.
+2. **PyPI** (D6): the first upload makes the name yours there.
+3. **DOI** (D5): Zenodo keeps a dated copy with your name that you can't quietly change later.
+4. **ORCID:** register free at <https://orcid.org/register>. It is a number that tells you apart from
+   every other Mohit Kumar. Then add it, with your own number:
+   - `CITATION.cff`, below `given-names`: `orcid: "https://orcid.org/0000-0000-0000-0000"`
+   - `.zenodo.json`, inside `creators`:
+     `{ "name": "Kumar, Mohit", "orcid": "0000-0000-0000-0000" }`
+5. **Signed commits** put a green "Verified" on your work. Anyone can type your name into git, but
+   only you can sign:
    ```sh
-   git config user.email "12345678+mk12002@users.noreply.github.com"
+   ssh-keygen -t ed25519 -f ~/.ssh/github_signing -C "signing"
+   git config --global gpg.format ssh
+   git config --global user.signingkey ~/.ssh/github_signing.pub
+   git config --global commit.gpgsign true
+   git config --global tag.gpgsign true
    ```
+   Then GitHub → **Settings** → **SSH and GPG keys** → **New SSH key** → key type **Signing Key** →
+   paste the contents of `github_signing.pub`. Do this before D6, so the release tag is signed too.
+   A signed tag needs a message: `git tag v0.5.0 -m "pqsift 0.5.0"`.
+6. **Your profile:** pin the repository, add it to your CV, and to LinkedIn under **Projects** and
+   **Featured**.
 
-Older commits keep the old address. Don't rewrite them: that would break links, and the history
-is your dated record of the work.
+**What you own, honestly**
 
-### A4. Make it yours ⬜
+- **Copyright** normally starts when you create something. Registration is optional in most
+  countries.
+- **AI helped write this project, and that matters.** The
+  [US Copyright Office](https://www.copyright.gov/ai/) says that using AI as a tool doesn't take
+  protection away, that purely AI-generated material isn't protected, that prompts alone aren't enough,
+  and that it decides case by case. Other countries may differ. So your claim is strongest for what
+  *you* decided, selected, arranged and changed. Keep your notes on those decisions, and keep saying
+  openly that AI helped.
+- **The idea isn't owned by anyone.** Others may build a similar tool. CBOMkit existed first, and this
+  project says so.
+- **The license is permanent.** Anyone may use, change and sell 0.5.0 under Apache-2.0. It doesn't
+  let them use the name pqsift as their own brand.
+- ⬜ **Employer or university:** if you built this for a job or a course, check their rules on who owns
+  it.
 
-✅ Your name is in `pyproject.toml` (PyPI shows it), `LICENSE`, `CITATION.cff`, `.zenodo.json`,
-`action.yml`, the README and the website.
-
-- **Copyright** normally starts when you create something. You don't have to register it.
-- ⬜ **ORCID** (optional): register free at <https://orcid.org/register>. It is a permanent number
-  that tells you apart from others with the same name. Add it in two places:
-  - `CITATION.cff`, below `given-names`: `orcid: "https://orcid.org/0000-0000-0000-0000"`
-  - `.zenodo.json`, inside `creators`:
-    `{ "name": "Kumar, Mohit", "orcid": "0000-0000-0000-0000" }`
-- ⬜ **Employer or university:** if you built this for a job or a course, check their rules on who
-  owns it before you publish.
-- **What the license allows:** anyone may use, change and sell the code if they keep the notices.
-  It doesn't let them use the name pqsift as their brand.
+This is general information, not legal advice. Ask a lawyer before anything with money depends on it.
 
 ### A5. Last checks ⬜
 
@@ -120,7 +181,7 @@ git remote set-url origin https://github.com/mk12002/pqsift.git
 git remote -v
 ```
 
-- Do it before the push. Every link in the project already uses the new address.
+- Do it first. Every link in the project already uses the new address, so most links are broken now.
 - PyPI checks the repository name when it accepts a release.
 - GitHub redirects web and git links after a rename, but **not** the website address and **not**
   `uses:` lines of an Action.
@@ -128,27 +189,27 @@ git remote -v
 
 Renaming the folder on your computer is optional. If you do, run `pip install -e .` again.
 
-### B2. Commit and push ⬜
+### B2. Push ⬜
+
+Most of the work is pushed. The newest changes, with your name and this guide, are only on your
+computer:
 
 ```sh
-git add -A
-git status
-git commit -m "Release 0.5.0: rename to pqsift"
+git status          # if it lists files: git add -A, then git commit -m "Add author and guide"
 git push origin main
 ```
 
-Read the `git status` before you commit. It must **not** list `private/`, `dist/`, `site/`,
-`pqsift-report/` or `pqsift_breakdown/`. All are in `.gitignore`. If it says there is nothing to
-commit, the work is committed already and you only need the push.
+Never commit `private/`, `dist/`, `site/`, `pqsift-report/` or `pqsift_breakdown/`. All are in
+`.gitignore`.
 
 ### B3. Look at the checks ⬜
 
-Open the **Actions** tab. These should turn green:
+Open the **Actions** tab. ✅ All of these were green on 17 December 2026. Look again after each push:
 
 | Check | Proves |
 |---|---|
 | `test` (3.11, 3.12, 3.13) | Tests, style and types on Linux |
-| `other-systems` (Windows, macOS) | The same tests there. **macOS runs for the first time with this push**, so look at that one |
+| `other-systems` (Windows, macOS) | The same tests there |
 | `accuracy` | The benchmark result hasn't dropped, and there are no false alarms |
 | `action` | The GitHub Action works |
 | `security` | No known problem in the code or the development tools |
@@ -308,8 +369,10 @@ Look at how the README appears on <https://test.pypi.org/project/pqsift/>, then 
 ### D4. Set the date ⬜
 
 Put the real date in `CHANGELOG.md` (`## v0.5.0 — unreleased` becomes `## v0.5.0 — 2026-12-18`) and
-add `date-released: 2026-12-18` at the end of `CITATION.cff`. `main` is protected now, so use a
-branch:
+add `date-released: 2026-12-18` at the end of `CITATION.cff`.
+
+If you haven't done C6 yet, commit on `main`, push, and wait for the checks. After C6 `main` is
+protected, so use a branch:
 
 ```sh
 git switch -c release/0.5.0
@@ -323,24 +386,34 @@ shows that your rules from C6 work.
 
 ### D5. Switch on Zenodo, to get a DOI ⬜
 
-A DOI is a permanent link that papers and CVs can cite. Zenodo is free and run by CERN. It stores a
-copy of each release. It isn't a review of the quality.
+A DOI is a permanent link such as `10.5281/zenodo.1234567`. Papers and CVs can cite it, and it keeps
+working even if GitHub disappears. [Zenodo](https://zenodo.org) is free and run by CERN. It stores a
+copy of each release, with the date and your name. It isn't a review of the quality.
 
-**Do this before D6.** Zenodo only sees releases made after you switch it on.
+**Do this before D6.** Zenodo makes a DOI each time you create a GitHub release, so it has to be
+watching when the first one appears. It also needs the new repository name (B1).
 
-1. <https://zenodo.org> → your name → **GitHub** → **Sync now**.
-2. Find `mk12002/pqsift` and turn its switch on.
+1. Optional but worth it: get an ORCID and add it to the two files (A4), so the record points to you
+   and to no one else.
+2. <https://zenodo.org> → **Log in** → **Log in with GitHub** → allow access.
+3. Your name at the top right → **GitHub** → **Sync now**.
+4. Find `mk12002/pqsift` and turn its switch on. If it isn't listed, sync again. It must be public.
+5. Nothing more until the release. ✅ `.zenodo.json` holds the title, your name, the license and the
+   keywords. Zenodo uses only that file and ignores `CITATION.cff`, so change both together.
 
-✅ `.zenodo.json` holds the title, your name, the license and the keywords.
+A DOI can't be reserved in advance for releases that come from GitHub. Continue with E3 after D6.
+
+**If you forget and release first:** leave the switch on, and the next release gets a DOI. Or upload
+the release's source file by hand at Zenodo → **New upload**.
 
 ### D6. Merge, tag, publish ⬜
 
-Click **Merge pull request** on the one from D4, then:
+If you used a branch in D4, click **Merge pull request** first. Then:
 
 ```sh
 git switch main
 git pull
-git tag v0.5.0
+git tag -a v0.5.0 -m "pqsift 0.5.0"
 git push origin v0.5.0
 ```
 
@@ -398,11 +471,22 @@ If GitHub refuses the name, change `name:` in `action.yml` and release 0.5.1.
   ```markdown
   [![PyPI](https://img.shields.io/pypi/v/pqsift)](https://pypi.org/project/pqsift/)
   ```
-- **DOI:** on Zenodo, open the new record and check the title, your name and the license. It
-  shows two DOIs. Use the one under **Cite all versions**, so you never have to change it. Put it:
-  - in the README, where a comment marks the place
-  - in `CITATION.cff`, below `version`: `doi: 10.5281/zenodo.1234567`
-  - in your ORCID record, CV and LinkedIn profile
+- **DOI**, a few minutes after the release:
+  1. Zenodo → your name → **GitHub** → `mk12002/pqsift`. If it shows an error, open it to read why.
+  2. Open the record and check the title, your name and the license.
+  3. It has two kinds of DOI. One is for version 0.5.0 only. The other represents **all versions** and
+     always leads to the newest. Use the one for all versions in the places below, so you never
+     have to change it. Use the one for 0.5.0 when a paper must name the exact version.
+  4. README, where a comment marks the place, with your number:
+     ```markdown
+     [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.1234567.svg)](https://doi.org/10.5281/zenodo.1234567)
+     ```
+  5. `CITATION.cff`, below `version`: `doi: 10.5281/zenodo.1234567`. GitHub's **Cite this repository**
+     button, in the right column of the repository page, then shows it.
+  6. ORCID → **Works** → **Add** → **Add DOI**. Also your CV and LinkedIn.
+  7. Commit, and open a pull request as in D4.
+
+  Each later release gets its own DOI by itself.
 - **OpenSSF Scorecard**, once the check has run on `main`:
   ```markdown
   [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/mk12002/pqsift/badge)](https://scorecard.dev/viewer/?uri=github.com/mk12002/pqsift)
@@ -626,11 +710,60 @@ Stars measure attention. One team that keeps the Action on is worth more than a 
 2. A comparison with CBOMkit on the same projects, with both results published.
 3. Checking what a live server really negotiates, the first item in [docs/GAPS.md](docs/GAPS.md).
 
-**A paper:** later, and only with points 1 and 2 done. A weak preprint is hard to take back.
+**A paper** comes after the first two. See part H.
 
 ---
 
-## H. When something goes wrong
+## H. Papers: arXiv and journals
+
+### Should you put a preprint on arXiv now? No.
+
+- **It would probably not get in.** Since January 2026 a university email alone is no longer enough
+  for a first paper. You need an established arXiv author in the same field who
+  [endorses you personally](https://info.arxiv.org/help/endorsement.html).
+- **A tool description is weak.** arXiv mainly wants complete research articles. It says it may
+  decline work without original or substantive research, and it usually doesn't take short system
+  descriptions.
+- **The evidence isn't ready.** An AI assistant judged the accuracy samples, and there is no
+  comparison with CBOMkit. Reviewers will ask about both first.
+- **It brings few users**, and a weak first paper stays visible under your name.
+
+You don't need it to be cited. **The Zenodo DOI already does that**, today and without approval.
+
+### What would make a good paper
+
+Not "here is my tool", but the question behind article 1: **how far has open source come with
+post-quantum cryptography?** pqsift becomes the instrument, and the measurement is the new part.
+
+1. Write down the rule for choosing projects before you scan, for example the 500 most-used in five
+   languages.
+2. Have two people who know cryptography label a random sample separately. Report how often they agree.
+3. Run CBOMkit on the same projects and report where each tool is better.
+4. Scan the same projects at three dates, such as January 2025, 2026 and 2027, to show the change.
+5. Publish the data and scripts on Zenodo, with their own DOI.
+
+Points 2 and 3 matter most. A professor or a doctoral student who works on applied cryptography would
+be a good co-author, and often can endorse you too. Write to them with the results of point 1 in
+hand, not with a request for a favour. `paper/OUTLINE.md` has a first outline.
+
+### Then, in this order
+
+| Where | When | Know this |
+|---|---|---|
+| **A workshop** on software supply chains or post-quantum migration | When points 1 to 3 are done | Real reviewers improve the paper. Check the calls for papers of the big security conferences |
+| **arXiv**, category `cs.CR` | Together with the workshop submission, if its rules allow | You must report significant use of AI in the paper. An AI can't be an author. You answer for every line and every reference |
+| **JOSS**, the Journal of Open Source Software | Not before 14 January 2027 | It wants 6 months of public development, which you reach that day, **and evidence that researchers already use it**. Plans don't count. It requires an AI disclosure |
+| **SoftwareX** | An alternative to JOSS | Read its current rules and fees first |
+
+How to submit to arXiv when you are ready: create an account with a university email if you have one →
+**Start New Submission** → choose `cs.CR` → arXiv emails you an endorsement code → send it to the person
+who agreed to endorse you → upload. Link the paper and the Zenodo record to each other.
+
+The rules were read on 17 December 2026. Read them again before you submit.
+
+---
+
+## I. When something goes wrong
 
 | Problem | Do |
 |---|---|
@@ -651,20 +784,86 @@ Stars measure attention. One team that keeps the Action on is worth more than a 
 
 ---
 
+## J. What was done, and why it stands out
+
+Use this for your CV, interviews and answers to "what did you build?".
+
+### What was done for 0.5.0
+
+| Area | Result |
+|---|---|
+| **Identity** | Renamed from Lattice to pqsift, a name that was free everywhere. Old settings files still work |
+| **Coverage** | 12 languages, plus configuration, certificates, keystores, lockfiles, infrastructure files and compiled programs |
+| **Accuracy** | 390 of 410 cases in a public benchmark, by my own scoring script, with no false alarms on its clean files |
+| **Proof** | 39 well-known projects scanned and published with exact commits. A random sample from unseen projects: 93% of findings correct, 68% of lines found exactly |
+| **Migration plan** | `pqsift plan` orders the work, with files, replacements and the dates from NIST IR 8547 |
+| **Pull requests** | A GitHub Action that fails only on what a change adds |
+| **Progress** | `diff`, `trend` and `--baseline` compare stored inventories |
+| **AI, optional** | `pqsift mcp` for AI assistants. `pqsift review` asks a model of your choice, and can't change a result |
+| **Security** | A file that could hang a scan and a link that could overwrite files are fixed. All patterns are stress-tested. A test fails if a scan uses the network |
+| **Engineering** | More than 800 tests on Linux, Windows and macOS. No dependencies. Releases without stored passwords, with a signed record of where they were built |
+| **Documents** | Proof page, threat model, comparison, known gaps, a plain explanation, this guide |
+
+### Why it stands out
+
+1. **It answers "what do I do first?"** Most inventory tools stop at a list. This one gives an order,
+   a reason, a replacement and a date.
+2. **It starts in a minute.** One command, no server, no account, nothing else to install.
+3. **It can be used on old code.** It judges only what a pull request adds, so teams can leave it on.
+4. **It publishes its mistakes.** The 68% stands next to the 93%. Few tools do that, and security
+   people notice.
+5. **The timing is right.** NIST published its final dates in October 2026, and an inventory is the
+   first step for everyone.
+
+### What doesn't make it special
+
+Know this before others tell you:
+
+- The idea isn't new. CBOMkit came first and understands Java more deeply.
+- Outside Python it matches patterns instead of fully parsing the language.
+- Nobody outside has checked the accuracy yet, and nobody is known to use it yet.
+
+The last point is the one that decides success, and only you can change it.
+
+### What success looks like
+
+| By | A realistic good result |
+|---|---|
+| End of December 2026 | On PyPI, with a DOI. Private reports sent |
+| End of February 2027 | Launch done. Ten issues from people you don't know. Listed in the CycloneDX Tool Center |
+| Mid 2027 | One team uses the Action every day. One project has fixed a weakness you reported. One outside contributor |
+| End of 2027 | An independent accuracy check, a comparison with CBOMkit, and a paper if you want one |
+
+These are goals, not forecasts. Ten people who use it and write to you are worth more than a
+thousand stars.
+
+**The five things that matter most:** publish now, send the reports, answer every issue fast, fix what
+real users trip over, and never claim more than you measured.
+
+---
+
 ## Checklist
 
 ```text
-NOW
-[ ] A1  Accounts and two-factor login
-[ ] A2  Private reports sent, dates written down
-[ ] A3  Private email address set
-[ ] A4  Employer or university rules checked, ORCID (optional)
-[ ] A5  Name still free, checks pass
-
-PUBLISH (one sitting)
+TODAY (one sitting)
+[ ] A1  GitHub, PyPI and Zenodo accounts with two-factor login
 [ ] B1  Repository renamed, remote updated
-[ ] B2  Committed and pushed
-[ ] B3  All checks green, macOS too
+[ ] B2  Newest changes pushed
+[ ] B3  All checks green
+[ ] D1  Pending publisher on PyPI
+[ ] D2  Environment "pypi" with approval
+[ ] D3  Package tried locally
+[ ] A4  ORCID added, signed commits on (both optional, but best before the tag)
+[ ] D5  Zenodo on, before the tag
+[ ] D4  Release date set
+[ ] D6  Tagged, approved
+[ ] D7  Clean install works, PyPI page looks right
+
+THIS WEEK
+[ ] A2  Private reports sent, dates written down
+[x] A3  Private email set in this folder
+[ ] A3  Private email switched on at GitHub
+[ ] A4  Employer or university rules checked
 [ ] B4  Old Dependabot pull requests closed
 [ ] C1  About box and topics
 [ ] C2  Social preview
@@ -673,16 +872,9 @@ PUBLISH (one sitting)
 [ ] C5  Website is up at the new address
 [ ] C6  Rules for main and v* tags
 [ ] C7  Community Standards complete
-[ ] D1  Pending publisher on PyPI
-[ ] D2  Environment "pypi" with approval
-[ ] D3  Package tried locally
-[ ] D4  Release date set, pull request green
-[ ] D5  Zenodo on, before the tag
-[ ] D6  Merged, tagged, approved
-[ ] D7  Clean install works, PyPI page looks right
 [ ] E1  Container image public
 [ ] E2  Marketplace
-[ ] E3  Badges and DOI
+[ ] E3  PyPI badge; DOI in README, CITATION.cff, ORCID and CV
 
 SOON
 [ ] E4  CycloneDX Tool Center
@@ -705,4 +897,6 @@ PROMOTE (from 2 February)
 LATER
 [ ] F3  A fix is released: ask, then LinkedIn 6
 [ ] G   A small release every two to four weeks
+[ ] H   Independent accuracy check, comparison with CBOMkit
+[ ] H   Paper: workshop, then arXiv with an endorser
 ```

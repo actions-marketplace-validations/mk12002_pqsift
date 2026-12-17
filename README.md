@@ -22,7 +22,7 @@ pqsift .               # writes pqsift-report/report.html
 pqsift plan .          # prints what to change, in order
 ```
 
-No server, no account, no runtime dependencies, and a scan never uses the network. A typical project takes seconds to
+**Created by [Mohit Kumar](https://github.com/mk12002).** No server, no account, no runtime dependencies, and a scan never uses the network. A typical project takes seconds to
 a minute.
 
 <p align="center">
@@ -290,4 +290,5 @@ form takes a minute. New languages and libraries are small, self-contained addit
 ![How a scan works](https://raw.githubusercontent.com/mk12002/pqsift/main/docs/images/architecture.svg)
 
 Made by [Mohit Kumar](https://github.com/mk12002) and contributors, with the help of an AI coding assistant. Apache-2.0, see
-[LICENSE](https://github.com/mk12002/pqsift/blob/main/LICENSE).
+[LICENSE](https://github.com/mk12002/pqsift/blob/main/LICENSE) and
+[NOTICE](https://github.com/mk12002/pqsift/blob/main/NOTICE).

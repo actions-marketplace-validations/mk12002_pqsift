@@ -315,7 +315,8 @@ def emit(cbom: CBOM) -> str:
 
     # -- methodology & limitations ------------------------------------------------------
     parts.append(
-        "<footer><strong>Methodology &amp; limitations.</strong>"
+        "<footer><p>Made with pqsift, created by Mohit Kumar.</p>"
+        "<strong>Methodology &amp; limitations.</strong>"
         "<ul>"
         "<li>Every finding traces to a concrete matched pattern at a real file and line; "
         "pqsift reports nothing it did not match.</li>"
