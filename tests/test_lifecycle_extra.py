@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from lattice.cli import main
-from lattice.core.config import load_scan_config
-from lattice.core.diff import diff, render_json
-from lattice.core.engine import scan
-from lattice.core.policy import CNSA1, FIPS140, POLICIES
-from lattice.detectors.registry import all_detectors
-from lattice.emitters import cbom_emitter
+from pqsift.cli import main
+from pqsift.core.config import load_scan_config
+from pqsift.core.diff import diff, render_json
+from pqsift.core.engine import scan
+from pqsift.core.policy import CNSA1, FIPS140, POLICIES
+from pqsift.detectors.registry import all_detectors
+from pqsift.emitters import cbom_emitter
 
 BROKEN_PY = "import hashlib\nhashlib.md5(b'x')\n"
 SAFE_PY = (
@@ -60,11 +60,11 @@ def test_diff_json_deterministic(tmp_path):
     assert render_json(diff(baseline, current)) == render_json(diff(baseline, current))
 
 
-# -- lattice.toml [scan] config -----------------------------------------------------
+# -- pqsift.toml [scan] config -----------------------------------------------------
 
 
 def test_scan_config_loads_valid_section(tmp_path):
-    (tmp_path / "lattice.toml").write_text(
+    (tmp_path / "pqsift.toml").write_text(
         '[scan]\nexclude = ["vendor/**"]\nlanguages = ["py", "go"]\n'
         'fail_on = "P1"\nmax_file_bytes = 500000\n',
         encoding="utf-8",
@@ -78,7 +78,7 @@ def test_scan_config_loads_valid_section(tmp_path):
 
 
 def test_scan_config_warns_on_bad_values(tmp_path):
-    (tmp_path / "lattice.toml").write_text(
+    (tmp_path / "pqsift.toml").write_text(
         '[scan]\nlanguages = ["py", "cobol"]\nfail_on = "P9"\nmax_file_bytes = -1\n',
         encoding="utf-8",
     )
@@ -91,7 +91,7 @@ def test_scan_config_warns_on_bad_values(tmp_path):
 
 def test_scan_config_fail_on_gates_from_file(tmp_path):
     (tmp_path / "app.py").write_text(BROKEN_PY, encoding="utf-8")
-    (tmp_path / "lattice.toml").write_text('[scan]\nfail_on = "P0"\n', encoding="utf-8")
+    (tmp_path / "pqsift.toml").write_text('[scan]\nfail_on = "P0"\n', encoding="utf-8")
     out = tmp_path / "rep"
     # no --fail-on on the CLI; the gate comes from the config file
     code = main(["scan", str(tmp_path), "--format", "cbom", "--out", str(out), "--quiet"])
@@ -102,7 +102,7 @@ def test_cli_fail_on_overrides_config(tmp_path):
     (tmp_path / "app.py").write_text(BROKEN_PY, encoding="utf-8")
     # config says P0 (would trip), CLI says P3-only... P0 finding still trips P3 gate,
     # so instead test that CLI languages overrides config languages:
-    (tmp_path / "lattice.toml").write_text('[scan]\nlanguages = ["go"]\n', encoding="utf-8")
+    (tmp_path / "pqsift.toml").write_text('[scan]\nlanguages = ["go"]\n', encoding="utf-8")
     out = tmp_path / "rep"
     # config restricts to go (would find nothing in app.py); CLI overrides with py
     code = main(
@@ -128,7 +128,7 @@ def test_scan_config_excludes_from_file(tmp_path):
     skip_dir = tmp_path / "generated"
     skip_dir.mkdir()
     (skip_dir / "gen.py").write_text(BROKEN_PY, encoding="utf-8")
-    (tmp_path / "lattice.toml").write_text('[scan]\nexclude = ["generated/**"]\n', encoding="utf-8")
+    (tmp_path / "pqsift.toml").write_text('[scan]\nexclude = ["generated/**"]\n', encoding="utf-8")
     out = tmp_path / "rep"
     assert main(["scan", str(tmp_path), "--format", "cbom", "--out", str(out), "--quiet"]) == 0
     doc = json.loads((out / "cbom.json").read_text(encoding="utf-8"))

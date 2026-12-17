@@ -13,8 +13,8 @@ import re
 from collections.abc import Iterable
 from pathlib import PurePath
 
-from lattice.core.models import CryptoAsset, Family
-from lattice.detectors.base import Detector, Reporter
+from pqsift.core.models import CryptoAsset, Family
+from pqsift.detectors.base import Detector, Reporter
 
 _EXTENSIONS = frozenset(
     {

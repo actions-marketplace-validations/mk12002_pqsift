@@ -6,7 +6,7 @@
   </defs>
 
   <rect width="960" height="560" fill="#1e1e2e"/>
-  <text x="480" y="42" fill="#cdd6f4" font-size="24" font-weight="700" text-anchor="middle">Lattice — how a scan works</text>
+  <text x="480" y="42" fill="#cdd6f4" font-size="24" font-weight="700" text-anchor="middle">pqsift — how a scan works</text>
   <text x="480" y="66" fill="#7f849c" font-size="13" text-anchor="middle">source tree in → prioritized Cryptographic Bill of Materials out · offline · deterministic</text>
 
   <!-- Source tree -->
@@ -14,15 +14,15 @@
   <text x="120" y="148" fill="#cdd6f4" font-size="15" font-weight="700" text-anchor="middle">Source tree</text>
   <text x="120" y="176" fill="#a6adc8" font-size="12" text-anchor="middle">*.py  *.java  *.js/ts</text>
   <text x="120" y="196" fill="#a6adc8" font-size="12" text-anchor="middle">*.go  *.c/cpp  *.rs  *.cs</text>
-  <text x="120" y="216" fill="#a6adc8" font-size="12" text-anchor="middle">*.pem  *.crt  *.p12</text>
+  <text x="120" y="216" fill="#a6adc8" font-size="12" text-anchor="middle">*.pem  *.p12  *.jar  *.exe</text>
   <text x="120" y="236" fill="#a6adc8" font-size="12" text-anchor="middle">nginx · sshd · k8s · Terraform</text>
   <text x="120" y="256" fill="#a6adc8" font-size="12" text-anchor="middle">requirements · package.json</text>
   <text x="120" y="276" fill="#a6adc8" font-size="12" text-anchor="middle">pom · go.mod · lockfiles</text>
   <rect x="45" y="300" width="150" height="52" rx="6" fill="#181825" stroke="#45475a"/>
   <text x="120" y="322" fill="#f9e2af" font-size="11.5" text-anchor="middle">walker: .gitignore, size caps,</text>
-  <text x="120" y="339" fill="#f9e2af" font-size="11.5" text-anchor="middle">binary sniff, vendored-tree skip</text>
-  <text x="120" y="392" fill="#7f849c" font-size="11" text-anchor="middle">private-key bodies</text>
-  <text x="120" y="408" fill="#7f849c" font-size="11" text-anchor="middle">are never decoded</text>
+  <text x="120" y="339" fill="#f9e2af" font-size="11.5" text-anchor="middle">vendored folders skipped</text>
+  <text x="120" y="392" fill="#7f849c" font-size="11" text-anchor="middle">of private keys, only</text>
+  <text x="120" y="408" fill="#7f849c" font-size="11" text-anchor="middle">the public label is read</text>
 
   <!-- Detectors -->
   <rect x="270" y="120" width="200" height="300" rx="10" fill="#89b4fa" fill-opacity="0.12" stroke="#89b4fa"/>
@@ -31,8 +31,8 @@
   <text x="370" y="194" fill="#cdd6f4" font-size="12" text-anchor="middle">Go — import map (high)</text>
   <text x="370" y="214" fill="#cdd6f4" font-size="12" text-anchor="middle">Java · JS/TS · C/C++</text>
   <text x="370" y="234" fill="#cdd6f4" font-size="12" text-anchor="middle">Rust · C# · more (medium)</text>
-  <text x="370" y="254" fill="#cdd6f4" font-size="12" text-anchor="middle">config — PEM/X.509/TLS</text>
-  <text x="370" y="274" fill="#cdd6f4" font-size="12" text-anchor="middle">dependency manifests</text>
+  <text x="370" y="254" fill="#cdd6f4" font-size="12" text-anchor="middle">keys · config · compiled</text>
+  <text x="370" y="274" fill="#cdd6f4" font-size="12" text-anchor="middle">home-made ciphers · deps</text>
   <rect x="285" y="296" width="170" height="56" rx="6" fill="#181825" stroke="#45475a"/>
   <text x="370" y="318" fill="#f9e2af" font-size="11.5" text-anchor="middle">every finding = matched</text>
   <text x="370" y="335" fill="#f9e2af" font-size="11.5" text-anchor="middle">pattern at a real file:line</text>
@@ -42,7 +42,7 @@
   <!-- Knowledge base + severity -->
   <rect x="530" y="120" width="200" height="300" rx="10" fill="#a6e3a1" fill-opacity="0.12" stroke="#a6e3a1"/>
   <text x="630" y="148" fill="#a6e3a1" font-size="15" font-weight="700" text-anchor="middle">Judgment</text>
-  <text x="630" y="176" fill="#cdd6f4" font-size="12" text-anchor="middle">knowledge base: 65 algorithms</text>
+  <text x="630" y="176" fill="#cdd6f4" font-size="12" text-anchor="middle">knowledge base: 66 algorithms</text>
   <text x="630" y="196" fill="#cdd6f4" font-size="12" text-anchor="middle">quantum status (Shor)</text>
   <text x="630" y="216" fill="#cdd6f4" font-size="12" text-anchor="middle">classical status (broken today?)</text>
   <text x="630" y="236" fill="#cdd6f4" font-size="12" text-anchor="middle">HNDL heuristic (capturable?)</text>
@@ -51,7 +51,7 @@
   <rect x="545" y="296" width="170" height="56" rx="6" fill="#181825" stroke="#45475a"/>
   <text x="630" y="318" fill="#f9e2af" font-size="11.5" text-anchor="middle">spec = truth table</text>
   <text x="630" y="335" fill="#f9e2af" font-size="11.5" text-anchor="middle">(the test suite IS the spec)</text>
-  <text x="630" y="392" fill="#7f849c" font-size="11" text-anchor="middle">lattice.toml acceptances:</text>
+  <text x="630" y="392" fill="#7f849c" font-size="11" text-anchor="middle">pqsift.toml acceptances:</text>
   <text x="630" y="408" fill="#7f849c" font-size="11" text-anchor="middle">reason required, expiry honored</text>
 
   <!-- Outputs -->
@@ -82,5 +82,5 @@
   <!-- Gates strip -->
   <rect x="30" y="460" width="900" height="66" rx="10" fill="#181825" stroke="#45475a"/>
   <text x="480" y="486" fill="#cdd6f4" font-size="13.5" font-weight="700" text-anchor="middle">CI gates</text>
-  <text x="480" y="510" fill="#a6adc8" font-size="12.5" text-anchor="middle">scan --fail-on P0   ·   diff --fail-on-new P0 (block only NEW debt)   ·   --policy pqc-kex   —   deterministic output makes all three possible</text>
+  <text x="480" y="510" fill="#a6adc8" font-size="12.5" text-anchor="middle">pqsift . --fail-on P0   ·   diff --fail-on-new P0 (block only NEW debt)   ·   --policy pqc-kex   —   deterministic output makes all three possible</text>
 </svg>

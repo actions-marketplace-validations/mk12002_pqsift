@@ -8,14 +8,14 @@ cannot inject markup or mentions into a comment.
 
 from __future__ import annotations
 
-from lattice.core.deadlines import MANDATES, due_text, key_establishment
-from lattice.core.diff import DiffResult
-from lattice.core.models import CBOM, Priority
-from lattice.core.severity import readiness_score
-from lattice.rules.guidance import replacement_for
+from pqsift.core.deadlines import MANDATES, due_text, key_establishment
+from pqsift.core.diff import DiffResult
+from pqsift.core.models import CBOM, Priority
+from pqsift.core.severity import readiness_score
+from pqsift.rules.guidance import replacement_for
 
 #: lets a bot find and update its own earlier comment
-MARKER = "<!-- lattice-summary -->"
+MARKER = "<!-- pqsift-summary -->"
 _MAX_ROWS = 20
 
 
@@ -29,7 +29,7 @@ def emit(cbom: CBOM, drift: DiffResult | None = None) -> str:
     counts = cbom.priority_counts()
     kex = key_establishment(cbom)
     mandate = MANDATES[cbom.mandate]
-    lines = [MARKER, "## Lattice: cryptography summary", ""]
+    lines = [MARKER, "## pqsift: cryptography summary", ""]
 
     score = f"**Readiness score: {readiness_score(cbom.findings)}/100**"
     if drift is not None and drift.baseline_score is not None:

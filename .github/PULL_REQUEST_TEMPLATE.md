@@ -1,4 +1,4 @@
-<!-- Thanks for contributing to Lattice. Keep the four constraints in mind:
+<!-- Thanks for contributing to pqsift. Keep the four constraints in mind:
      determinism, stdlib-only runtime deps, honest confidence, never emit secrets. -->
 
 ## What this changes
@@ -17,7 +17,7 @@
 
 - [ ] `pytest` passes (new behavior has a test; a new detector has a known-answer fixture)
 - [ ] `ruff check .` and `ruff format --check .` pass
-- [ ] `mypy src/lattice` passes
+- [ ] `mypy src/pqsift` passes
 - [ ] No new **runtime** dependency (dev-only deps go in the `dev` extra)
 - [ ] Determinism preserved (no unsorted set iteration into output, no stray timestamps)
 - [ ] If this adds a knowledge-base entry: grounded in a named standard, no invented CVEs,

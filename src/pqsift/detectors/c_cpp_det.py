@@ -13,10 +13,10 @@ import re
 from collections.abc import Iterable
 from pathlib import PurePath
 
-from lattice.core.models import CryptoAsset, Family
-from lattice.detectors.base import Detector, Reporter, rsa_usage
-from lattice.detectors.source import Source
-from lattice.rules.names import Parsed, canonical_curve, parse
+from pqsift.core.models import CryptoAsset, Family
+from pqsift.detectors.base import Detector, Reporter, rsa_usage
+from pqsift.detectors.source import Source
+from pqsift.rules.names import Parsed, canonical_curve, parse
 
 _SIG, _KEX, _HASH = Family.SIGNATURE, Family.KEY_EXCHANGE, Family.HASH
 
@@ -45,7 +45,7 @@ _NAMED = {
 _NAMED_CALL = re.compile(r"\b(" + "|".join(_NAMED) + r")\s*\(")
 _OQS_NAME = re.compile(r"\bOQS_(?:KEM|SIG)_alg_(\w+)")
 _PKEY_ID = re.compile(r"\bEVP_PKEY_CTX_new_id\s*\(")
-_PKEY_CONSTANTS = {
+PKEY_CONSTANTS = {
     "RSA": Parsed("RSA"),
     "RSA_PSS": Parsed("RSA", _SIG),
     "EC": Parsed("ECDSA"),
@@ -131,6 +131,23 @@ _TOKEN_RE = re.compile(
 _TOKEN_VALUES = list(_TOKENS.values())
 
 
+#: ``#define DIGEST(n) EVP_##n()``
+_PASTING_MACRO = re.compile(
+    r"^[ \t]*#[ \t]*define[ \t]+(\w+)\(([\w, ]*)\)((?:[^\n\\]|\\.|\\\n)*##(?:[^\n\\]|\\.|\\\n)*)",
+    re.MULTILINE,
+)
+_SYMBOL_LOOKUP = re.compile(r"\b(?:dlsym|GetProcAddress)\s*\(")
+_MAX_MACRO_USES = 200
+
+
+def identifiers(text: str) -> list[Parsed]:
+    """Algorithms named by library identifiers in ``text``."""
+    found = [p for m in _EVP_GETTER.finditer(text) for p in parse(m.group(1))]
+    for m in _TOKEN_RE.finditer(text):
+        found.append(_TOKEN_VALUES[int(str(m.lastgroup)[1:])])
+    return found
+
+
 class CCppDetector(Detector):
     """Detector for C/C++ sources."""
 
@@ -153,10 +170,85 @@ class CCppDetector(Detector):
         for m in _TOKEN_RE.finditer(src.tokens):
             out.add(src.line_of(m.start()), _TOKEN_VALUES[int(str(m.lastgroup)[1:])])
 
+        self._assembled(src, out)
         self._fetches(src, out)
         self._key_generation(src, out)
         self._tls_and_platform(src, out)
         return out.assets
+
+    def _assembled(self, src: Source, out: Reporter) -> None:
+        """Function names put together by the preprocessor or looked up as text."""
+        for macro in _PASTING_MACRO.finditer(src.code):
+            names = [n.strip() for n in macro.group(2).split(",")]
+            uses = re.compile(rf"(?<!define )\b{re.escape(macro.group(1))}\s*\(")
+            for count, use in enumerate(uses.finditer(src.code)):
+                if macro.start() <= use.start() < macro.end() or count > _MAX_MACRO_USES:
+                    continue
+                text = macro.group(3)
+                for name, value in zip(names, src.arguments(use.end() - 1), strict=False):
+                    text = re.sub(rf"\b{re.escape(name)}\b", lambda _, v=value: v, text)
+                text = re.sub(r"\s*##\s*", "", text)
+                for parsed in identifiers(text):
+                    note = f"through the macro {macro.group(1)}"
+                    out.add(src.line_of(use.start()), parsed, note=note)
+        for m in _SYMBOL_LOOKUP.finditer(src.code):
+            args = src.arguments(m.end() - 1)
+            for name in src.strings(args[1], m.start()) if len(args) > 1 else []:
+                for parsed in identifiers(name + "()"):
+                    out.add(src.line_of(m.start()), parsed, note="function looked up by name")
+
+    @staticmethod
+    def _written(src: Source, name: str, offset: int) -> list[str]:
+        """Text that ``strcpy``/``strcat``/``snprintf`` or a loop put into a buffer."""
+        if not re.fullmatch(r"\w+", name):
+            return []
+        start = src.tokens.rfind("\n}", 0, offset) + 1
+        pattern = re.compile(
+            rf"\b(strcpy|strcat|strncat|strncpy|s?n?printf)\s*\(\s*{name}\s*,"
+            rf"|\b{name}\s*\[\s*(\w+)\s*\]\s*=\s*(?:\(\w+\)\s*)?\(?\s*(\w+)\s*\[\s*\2\s*\]\s*"
+            r"([\^+-])\s*(\w+|'.')"
+        )
+        text: str | None = None
+        for m in pattern.finditer(src.code, start, offset):
+            if m.group(3):  # out[i] = in[i] ^ KEY
+                values = src.strings(m.group(3), m.start())
+                key = src.resolve(m.group(5), m.start())
+                if len(values) != 1 or len(key) != 1:
+                    return []
+                k = key[0] if isinstance(key[0], int) else ord(key[0][:1] or "\0")
+                change = {"^": lambda c, k=k: c ^ k, "+": lambda c, k=k: c + k}.get(
+                    m.group(4), lambda c, k=k: c - k
+                )
+                codes = [change(ord(c)) for c in values[0]]
+                text = "".join(chr(c) for c in codes if 0 < c < 256)
+                continue
+            args = src.arguments(src.code.index("(", m.start()))
+            function = m.group(1)
+            if function.startswith("str"):
+                values = src.strings(args[1], m.start()) if len(args) > 1 else []
+            else:
+                values = CCppDetector._printed(
+                    src, args[2 if "n" in function[:2] else 1 :], m.start()
+                )
+            if len(values) != 1:
+                return []
+            text = (text or "") + values[0] if "cat" in function else values[0]
+        return [text] if text else []
+
+    @staticmethod
+    def _printed(src: Source, args: list[str], offset: int) -> list[str]:
+        """``"%s%d", "md", 5``: plain ``%s``, ``%d``, ``%u`` and ``%c`` only."""
+        template = src.strings(args[0], offset) if args else []
+        pieces = re.split(r"%[sducl]+", template[0]) if template else []
+        if not pieces or any("%" in p for p in pieces) or len(pieces) != len(args):
+            return []
+        text = pieces[0]
+        for argument, piece in zip(args[1:], pieces[1:], strict=True):
+            values = src.resolve(argument, offset)
+            if len(values) != 1:
+                return []
+            text += str(values[0]) + piece
+        return [text]
 
     def _keyed(self, src: Source, out: Reporter) -> list[tuple[int, int]]:
         """Report HMAC and PBKDF2 calls; return their argument spans."""
@@ -200,6 +292,7 @@ class CCppDetector(Detector):
                 continue
             oqs = _OQS_NAME.search(args[position])
             names = [oqs.group(1)] if oqs else src.strings(args[position], m.start())
+            names = self._written(src, args[position], m.start()) or names
             for name in names:
                 for parsed in parse(name):
                     size, curve = None, None
@@ -216,7 +309,7 @@ class CCppDetector(Detector):
     def _key_generation(self, src: Source, out: Reporter) -> None:
         for m in _PKEY_ID.finditer(src.tokens):
             args = src.arguments(m.end() - 1)
-            parsed = _PKEY_CONSTANTS.get(args[0].removeprefix("EVP_PKEY_")) if args else None
+            parsed = PKEY_CONSTANTS.get(args[0].removeprefix("EVP_PKEY_")) if args else None
             if parsed is not None:
                 size, curve = self._context_parameters(src, m.end())
                 self._add_key(src, out, m.start(), parsed, size, curve)

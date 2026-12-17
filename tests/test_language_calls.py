@@ -6,14 +6,14 @@ from pathlib import PurePosixPath
 
 import pytest
 
-from lattice.detectors.c_cpp_det import CCppDetector
-from lattice.detectors.csharp_det import CSharpDetector
-from lattice.detectors.go_det import GoDetector
-from lattice.detectors.java_det import JavaDetector
-from lattice.detectors.javascript_det import JavaScriptDetector
-from lattice.detectors.python_det import PythonDetector
-from lattice.detectors.rust_det import RustDetector
-from lattice.detectors.swift_det import SwiftDetector
+from pqsift.detectors.c_cpp_det import CCppDetector
+from pqsift.detectors.csharp_det import CSharpDetector
+from pqsift.detectors.go_det import GoDetector
+from pqsift.detectors.java_det import JavaDetector
+from pqsift.detectors.javascript_det import JavaScriptDetector
+from pqsift.detectors.python_det import PythonDetector
+from pqsift.detectors.rust_det import RustDetector
+from pqsift.detectors.swift_det import SwiftDetector
 
 GO = "package m\nimport (\n%s\n)\nfunc f() {\n%s\n}\n"
 

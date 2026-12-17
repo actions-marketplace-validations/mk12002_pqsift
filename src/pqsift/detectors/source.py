@@ -18,9 +18,10 @@ from __future__ import annotations
 
 import bisect
 import re
-from functools import cached_property
+from functools import cached_property, lru_cache
 
-from lattice.detectors.base import LineIndex, SharedConstants, tame
+from pqsift.detectors.base import LineIndex, SharedConstants, tame
+from pqsift.detectors.source_fold import SourceFolder, unescape
 
 _C_LIKE = re.compile(
     r"(?P<s>\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"
@@ -70,29 +71,36 @@ Value = str | int
 
 def _to_value(literal: str) -> Value:
     if literal[0] in "\"'`":
-        return literal[1:-1]
+        return unescape(literal[1:-1])
     return int(re.sub(r"[_uUlL]", "", literal))
+
+
+@lru_cache(maxsize=2)  # the language detector and the primitives detector both ask
+def _blank_comments(content: str, style: str) -> str:
+    def blank(m: re.Match[str]) -> str:
+        return _NON_NEWLINE.sub(" ", m.group()) if m.group("c") else m.group()
+
+    return _STYLES[style].sub(blank, content)
 
 
 class Source:
     """One source file, with comments blanked and literals resolvable."""
 
     def __init__(
-        self, content: str, style: str = "c", shared: SharedConstants | None = None
+        self,
+        content: str,
+        style: str = "c",
+        shared: SharedConstants | None = None,
+        characters: bool = True,
     ) -> None:
         self._shared = shared or SharedConstants()
         self._passed: dict[tuple[int, int], list[Value]] = {}
         content = tame(content)
         self.raw_lines = content.splitlines()
-        self.code = self._blank_comments(content, _STYLES[style])
+        self.code = _blank_comments(content, style)
         self.index = LineIndex(content)
-
-    @staticmethod
-    def _blank_comments(content: str, pattern: re.Pattern[str]) -> str:
-        def blank(m: re.Match[str]) -> str:
-            return _NON_NEWLINE.sub(" ", m.group()) if m.group("c") else m.group()
-
-        return pattern.sub(blank, content)
+        #: works out assembled text; ``characters``: is ``'x'`` a character or a string?
+        self._folder = SourceFolder(self.code, characters)
 
     @cached_property
     def tokens(self) -> str:
@@ -181,8 +189,20 @@ class Source:
 
     def resolve(self, expression: str, offset: int = 0) -> list[Value]:
         """Literal values an expression can take; empty when unknown."""
-        values = self._resolve(expression.strip(), offset, depth=0)
-        return values if len(values) <= _MAX_VALUES else []
+        expression = expression.strip()
+        computed = re.search(r"[(\[?]", expression) is not None
+        if not computed and re.fullmatch(r"[\w$]+", expression):
+            computed = self._folder.is_built_up(expression)
+        folded = self._folder.values(expression, offset) if computed else []
+        if folded:
+            return folded
+        values = self._resolve(expression, offset, depth=0)
+        if len(values) > _MAX_VALUES:
+            return []
+        spelled = len(values) > 1 and all(isinstance(v, str) and len(v) == 1 for v in values if v)
+        if expression and not computed and (not values or spelled):
+            return self._folder.values(expression, offset) or values
+        return values
 
     def _resolve(self, expression: str, offset: int, depth: int) -> list[Value]:
         if not expression or depth > 3:
@@ -252,7 +272,8 @@ class Source:
                 continue
             args = self.arguments(opening[1])
             if index < len(args):
-                for value in self._resolve(args[index], opening[0], depth + 1):
+                passed = self._resolve(args[index], opening[0], depth + 1)
+                for value in passed or self._folder.values(args[index], opening[0]):
                     if value not in values:
                         values.append(value)
         return values
@@ -266,7 +287,11 @@ class Source:
         return sites
 
     def strings(self, expression: str, offset: int = 0) -> list[str]:
-        return [v for v in self.resolve(expression, offset) if isinstance(v, str)]
+        found = [v for v in self.resolve(expression, offset) if isinstance(v, str)]
+        if not found:  # ``const K = [109, 100, 53]`` resolves to numbers
+            folded = self._folder.values(expression.strip(), offset)
+            found = [v for v in folded if isinstance(v, str)]
+        return found
 
     def integer(self, expression: str, offset: int = 0) -> int | None:
         """The single integer an expression resolves to, else None."""

@@ -16,10 +16,10 @@ import re
 from collections.abc import Iterable, Iterator
 from pathlib import PurePath
 
-from lattice.core.models import Confidence, CryptoAsset, Family
-from lattice.detectors.base import Detector, make_snippet
-from lattice.detectors.source import Source
-from lattice.rules.names import parse
+from pqsift.core.models import Confidence, CryptoAsset, Family
+from pqsift.detectors.base import Detector, make_snippet
+from pqsift.detectors.source import Source
+from pqsift.rules.names import parse
 
 #: crate name (as it appears in `use crate::...`) -> (algorithm, family, mode, curve)
 _USE_MAP: dict[str, tuple[str, Family | None, str | None, str | None]] = {

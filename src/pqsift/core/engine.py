@@ -12,11 +12,11 @@ import logging
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
-from lattice import __version__
-from lattice.core.models import CBOM, ClassicalStatus, CryptoAsset, Family, Finding
-from lattice.core.severity import assess, unknown_assessment
-from lattice.core.walker import DEFAULT_MAX_FILE_BYTES, Walker
-from lattice.detectors.base import Detector, SharedConstants
+from pqsift import __version__
+from pqsift.core.models import CBOM, ClassicalStatus, CryptoAsset, Family, Finding
+from pqsift.core.severity import assess, unknown_assessment
+from pqsift.core.walker import DEFAULT_MAX_FILE_BYTES, Walker
+from pqsift.detectors.base import Detector, SharedConstants
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ _INVENTORY_FAMILIES = frozenset({Family.LIBRARY})
 
 def make_finding(asset: CryptoAsset) -> Finding:
     """Assess one asset against the knowledge base (or inventory it honestly)."""
-    from lattice.rules.algorithms import lookup
+    from pqsift.rules.algorithms import lookup
 
     if asset.usage_family in _INVENTORY_FAMILIES:
         reason = asset.note or "crypto component present; usage not confirmed by a call site"
@@ -64,15 +64,15 @@ def scan(
     detectors: list[Detector],
     exclude: tuple[str, ...] = (),
     max_bytes: int = DEFAULT_MAX_FILE_BYTES,
-    include_build_output: bool = False,
+    include_build_output: bool = True,
 ) -> CBOM:
     """Scan ``target`` with ``detectors`` and return the assembled CBOM.
 
-    If a ``lattice.toml`` acceptance file exists at the scan root, matching
+    If a ``pqsift.toml`` acceptance file exists at the scan root, matching
     findings are marked accepted (they remain in the CBOM but leave the
     readiness score and the --fail-on gate).
     """
-    from lattice.core.suppress import apply_acceptances, load_acceptances
+    from pqsift.core.suppress import apply_acceptances, load_acceptances
 
     target = target.resolve()
 
@@ -96,10 +96,11 @@ def scan(
         for detector in detectors:
             if not detector.applies_to(rel):
                 continue
-            if content is None and not getattr(detector, "accepts_binary", False):
-                continue
             try:
-                assets = list(detector.detect(rel, content or ""))
+                if content is None:
+                    assets = list(detector.detect_binary(rel, walker.raw))
+                else:
+                    assets = list(detector.detect(rel, content))
             except Exception as exc:  # noqa: BLE001 - a bad file must not kill the scan
                 walker.stats.files_skipped += 1
                 walker.stats.skipped_reasons.append(

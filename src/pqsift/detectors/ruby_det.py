@@ -14,10 +14,10 @@ import re
 from collections.abc import Iterable, Iterator
 from pathlib import PurePath
 
-from lattice.core.models import Confidence, CryptoAsset, Family
-from lattice.detectors.base import Detector, LineIndex, make_snippet
-from lattice.detectors.source import Source
-from lattice.rules.algorithms import lookup
+from pqsift.core.models import Confidence, CryptoAsset, Family
+from pqsift.detectors.base import Detector, LineIndex, make_snippet
+from pqsift.detectors.source import Source
+from pqsift.rules.algorithms import lookup
 
 #: OpenSSL::Digest::<NAME>  (MD5, SHA1, SHA256, ...)
 _DIGEST = re.compile(r"OpenSSL::Digest::([A-Za-z0-9_]+)")

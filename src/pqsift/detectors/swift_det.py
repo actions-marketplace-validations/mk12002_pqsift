@@ -13,9 +13,9 @@ import re
 from collections.abc import Iterable, Iterator
 from pathlib import PurePath
 
-from lattice.core.models import Confidence, CryptoAsset, Family
-from lattice.detectors.base import Detector, LineIndex, make_snippet
-from lattice.detectors.source import Source
+from pqsift.core.models import Confidence, CryptoAsset, Family
+from pqsift.detectors.base import Detector, LineIndex, make_snippet
+from pqsift.detectors.source import Source
 
 #: pattern -> (algorithm, usage family, mode)
 _CRYPTOKIT: dict[re.Pattern[str], tuple[str, Family | None, str | None]] = {

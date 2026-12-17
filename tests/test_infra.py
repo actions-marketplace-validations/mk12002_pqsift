@@ -6,12 +6,12 @@ from pathlib import PurePosixPath
 
 import pytest
 
-from lattice.core.engine import scan
-from lattice.core.models import Family, Priority
-from lattice.detectors.dependency_det import DependencyDetector
-from lattice.detectors.infra_det import InfraDetector
-from lattice.detectors.qkd_det import QkdDetector
-from lattice.detectors.registry import all_detectors
+from pqsift.core.engine import scan
+from pqsift.core.models import Family, Priority
+from pqsift.detectors.dependency_det import DependencyDetector
+from pqsift.detectors.infra_det import InfraDetector
+from pqsift.detectors.qkd_det import QkdDetector
+from pqsift.detectors.registry import all_detectors
 
 
 def _infra(name: str, text: str):
@@ -83,7 +83,7 @@ def test_things_that_are_not_configuration(name, text):
 
 
 def test_generated_and_own_files_are_skipped():
-    for name in ("package-lock.json", "lattice.toml", "Cargo.lock", "cbom.json"):
+    for name in ("package-lock.json", "pqsift.toml", "Cargo.lock", "cbom.json"):
         assert not InfraDetector().applies_to(PurePosixPath(name))
 
 
@@ -134,8 +134,8 @@ def test_constants_from_another_file(tmp_path):
     assert found == [("MD5", 2)]  # an ambiguous constant is left alone
 
 
-def test_build_output_is_scanned_only_on_request(tmp_path):
+def test_build_output_is_scanned_unless_told_otherwise(tmp_path):
     (tmp_path / "dist").mkdir()
     (tmp_path / "dist" / "a.js").write_text("crypto.createHash('md5')\n", encoding="utf-8")
-    assert scan(tmp_path, all_detectors()).findings == []
-    assert len(scan(tmp_path, all_detectors(), include_build_output=True).findings) == 1
+    assert len(scan(tmp_path, all_detectors()).findings) == 1
+    assert scan(tmp_path, all_detectors(), include_build_output=False).findings == []

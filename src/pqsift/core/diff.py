@@ -1,14 +1,14 @@
-"""CBOM drift detection: compare two Lattice CBOM JSON documents.
+"""CBOM drift detection: compare two pqsift CBOM JSON documents.
 
-``lattice diff baseline.json current.json`` answers the question CI
+``pqsift diff baseline.json current.json`` answers the question CI
 actually asks: *did this change make our cryptography worse?* Because
-Lattice output is deterministic, two CBOMs diff meaningfully.
+pqsift output is deterministic, two CBOMs diff meaningfully.
 
 Findings are keyed by (algorithm, file path, priority) — line numbers are
 deliberately excluded so pure code motion doesn't read as churn — and
 compared as multisets. "New" means the current scan has more occurrences
 of a key than the baseline; "resolved" means fewer. Findings accepted in
-lattice.toml are left out on both sides.
+pqsift.toml are left out on both sides.
 """
 
 from __future__ import annotations
@@ -18,15 +18,15 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lattice.core.models import CBOM, Priority
-from lattice.core.severity import readiness_score
+from pqsift.core.models import CBOM, Priority
+from pqsift.core.severity import readiness_score
 
 #: (algorithm, file path, priority) -> identity of a finding for drift purposes
 _Key = tuple[str, str, str]
 
 
 class CbomLoadError(Exception):
-    """Raised when a file is not a readable Lattice/CycloneDX CBOM."""
+    """Raised when a file is not a readable pqsift/CycloneDX CBOM."""
 
 
 @dataclass
@@ -58,12 +58,18 @@ def _as_list(value: object) -> list:
     return value if isinstance(value, list) else []
 
 
+def property_name(name: object) -> str:
+    """CBOMs written before the project was renamed say ``lattice:priority``."""
+    text = str(name)
+    return "pqsift:" + text[len("lattice:") :] if text.startswith("lattice:") else text
+
+
 def _prop_map(component: object) -> dict[str, object]:
     """Property name -> value for a component, tolerating malformed entries."""
     result: dict[str, object] = {}
     for prop in _as_list(component.get("properties") if isinstance(component, dict) else None):
         if isinstance(prop, dict):
-            result[str(prop.get("name"))] = prop.get("value")
+            result[property_name(prop.get("name"))] = prop.get("value")
     return result
 
 
@@ -88,14 +94,14 @@ def _load(path: Path) -> tuple[Counter[_Key], int | None]:
         if not isinstance(component, dict):
             continue
         properties = _prop_map(component)
-        if properties.get("lattice:accepted") == "true":
+        if properties.get("pqsift:accepted") == "true":
             continue  # owned risks are neither drift nor a reason to fail a gate
-        priority = str(properties.get("lattice:priority", Priority.NONE.value))
+        priority = str(properties.get("pqsift:priority", Priority.NONE.value))
         location = _first_location(component)
         keys[(str(component.get("name", "?")), location, priority)] += 1
     score: int | None = None
     for prop in _as_list(doc.get("properties")):
-        if isinstance(prop, dict) and prop.get("name") == "lattice:readinessScore":
+        if isinstance(prop, dict) and prop.get("name") == "pqsift:readinessScore":
             try:
                 score = int(prop.get("value"))  # type: ignore[arg-type]
             except (TypeError, ValueError):

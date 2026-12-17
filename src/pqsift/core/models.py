@@ -12,6 +12,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+#: ``CryptoAsset.material`` of algorithms that protect a key file or keystore
+KEY_PROTECTION = "key-protection"
+
 
 class Confidence(StrEnum):
     """How certain the detector is that the matched pattern is real crypto usage.
@@ -63,7 +66,7 @@ class ClassicalStatus(StrEnum):
 
     BROKEN_USAGE marks a structurally unsafe *usage* (e.g. ECB mode) even
     when the underlying cipher is sound. WEAK_USAGE marks risky-but-not-
-    broken usage (e.g. unauthenticated CBC). UNKNOWN is for assets Lattice
+    broken usage (e.g. unauthenticated CBC). UNKNOWN is for assets pqsift
     inventories without judging (e.g. a crypto library named in a manifest).
     WEAK_PARAMETERS marks a sound algorithm at a size that is already below
     today's 112-bit floor (RSA-1024, P-192).
@@ -154,7 +157,7 @@ class Assessment:
 class Finding:
     """A detected asset plus its assessment. The unit of all reports.
 
-    ``accepted_reason`` is set when a ``lattice.toml`` acceptance matches:
+    ``accepted_reason`` is set when a ``pqsift.toml`` acceptance matches:
     the finding stays in every report (an inventory must stay complete) but
     is excluded from the readiness score and the --fail-on gate.
     """

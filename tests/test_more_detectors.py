@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
 
-from lattice.core.engine import make_finding
-from lattice.core.models import Confidence, Priority
-from lattice.detectors.java_det import JavaDetector
-from lattice.detectors.php_det import PHPDetector
-from lattice.detectors.ruby_det import RubyDetector
-from lattice.detectors.swift_det import SwiftDetector
+from pqsift.core.engine import make_finding
+from pqsift.core.models import Confidence, Priority
+from pqsift.detectors.java_det import JavaDetector
+from pqsift.detectors.php_det import PHPDetector
+from pqsift.detectors.ruby_det import RubyDetector
+from pqsift.detectors.swift_det import SwiftDetector
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

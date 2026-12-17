@@ -5,10 +5,10 @@ from __future__ import annotations
 import base64
 from pathlib import PurePosixPath
 
-from lattice.core.der import decode_oid, looks_like_certificate
-from lattice.core.engine import scan
-from lattice.detectors.config_det import ConfigDetector
-from lattice.detectors.registry import all_detectors
+from pqsift.core.der import decode_oid, looks_like_certificate
+from pqsift.core.engine import scan
+from pqsift.detectors.config_det import ConfigDetector
+from pqsift.detectors.registry import all_detectors
 
 RSA_KEY, RSA_SHA256 = "1.2.840.113549.1.1.1", "1.2.840.113549.1.1.11"
 EC_KEY, P384 = "1.2.840.10045.2.1", "1.3.132.0.34"
@@ -127,7 +127,7 @@ def test_kubernetes_secret_reads_the_certificate_but_not_the_key():
     assert base64.b64encode(secret_bytes).decode()[:20] not in repr(assets)
 
 
-def test_binary_certificate_is_read_and_binary_private_key_is_not(tmp_path):
+def test_binary_certificate_is_read_and_of_a_private_key_only_the_label(tmp_path):
     der = certificate(spki(RSA_KEY, 2048), RSA_SHA256)
     private = seq(tlv(2, b"\x00"), integer(2048), tlv(2, b"\x01\x00\x01"))
     assert looks_like_certificate(der) and not looks_like_certificate(private)
@@ -135,7 +135,7 @@ def test_binary_certificate_is_read_and_binary_private_key_is_not(tmp_path):
     (tmp_path / "b.der").write_bytes(private)
     found = {f.asset.file_path: f.asset for f in scan(tmp_path, all_detectors()).findings}
     assert found["a.der"].key_size == 2048
-    assert found["b.der"].algorithm == "UNKNOWN" and "not read" in found["b.der"].note
+    assert found["b.der"].algorithm == "RSA" and "key not read" in found["b.der"].snippet
 
 
 def test_oid_decoding_is_total():

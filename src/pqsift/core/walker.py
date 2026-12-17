@@ -1,13 +1,11 @@
-"""File discovery: recursion, excludes, .gitignore subset, binary and size guards.
+"""File discovery: recursion, excludes, .gitignore, binary and size guards.
 
 The walker is the only component that touches the filesystem. It yields
-``(path, content)`` pairs; binary files are yielded with ``content=None`` so
-that binary-aware detectors (key material, keystores) can still report their
-*presence* without anyone reading key bytes into a report.
+``(path, content)`` pairs; binary files are yielded with ``content=None`` and
+their bytes held in ``raw`` for detectors that read compiled code or keystores.
 
-.gitignore support is an honest subset: literal names, ``*`` globs, and
-directory patterns from the scan root's .gitignore. Negations (``!``) and
-nested .gitignore files are not implemented (documented limitation).
+``.gitignore`` files are honoured in full (``core.ignore``), including those
+of the repository the scan root sits in.
 """
 
 from __future__ import annotations
@@ -19,8 +17,9 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 
-from lattice.core.der import looks_like_certificate
-from lattice.core.models import ScanStats
+from pqsift.core.der import looks_like_certificate
+from pqsift.core.ignore import IgnoreRules
+from pqsift.core.models import ScanStats
 
 logger = logging.getLogger(__name__)
 
@@ -49,10 +48,23 @@ DEFAULT_EXCLUDED_DIRS = frozenset(
 )
 
 #: the subset of the above that holds what a project ships rather than what it
-#: borrows; scanned only on request (``--include-build-output``)
+#: borrows; scanned unless .gitignore or ``--skip-build-output`` says otherwise
 BUILD_OUTPUT_DIRS = frozenset({"target", "dist", "build"})
 
 DEFAULT_MAX_FILE_BYTES = 1_000_000
+#: compiled programs are larger than source and cheaper per byte to read
+MAX_BINARY_BYTES = 64_000_000
+
+_PROGRAM_MAGIC = (
+    b"\x7fELF",
+    b"MZ",
+    b"PK\x03\x04",
+    b"\xca\xfe\xba\xbe",
+    b"!<arch>\n",
+    b"\xcf\xfa\xed\xfe",
+    b"\xce\xfa\xed\xfe",
+    b"\x00asm",
+)
 
 
 class Walker:
@@ -64,7 +76,7 @@ class Walker:
         exclude: tuple[str, ...] = (),
         max_bytes: int = DEFAULT_MAX_FILE_BYTES,
         respect_gitignore: bool = True,
-        include_build_output: bool = False,
+        include_build_output: bool = True,
     ) -> None:
         self.root = root
         self.exclude = tuple(exclude)
@@ -73,9 +85,9 @@ class Walker:
         self._excluded_dirs = DEFAULT_EXCLUDED_DIRS - (
             BUILD_OUTPUT_DIRS if include_build_output else frozenset()
         )
-        self._gitignore: list[str] = []
-        if respect_gitignore and root.is_dir():
-            self._gitignore = _load_gitignore(root / ".gitignore")
+        self._ignore = IgnoreRules(root) if respect_gitignore and root.is_dir() else None
+        #: bytes of the binary file yielded last
+        self.raw = b""
 
     def walk(self) -> Iterator[tuple[Path, str | None]]:
         """Yield (path, text content) pairs; content is None for binary files."""
@@ -108,15 +120,7 @@ class Walker:
         for pattern in self.exclude:
             if any(fnmatch.fnmatch(c, pattern) for c in candidates):
                 return True
-        for pattern in self._gitignore:
-            if pattern.endswith("/"):
-                if is_dir and fnmatch.fnmatch(rel + "/", pattern + "*"):
-                    return True
-                if fnmatch.fnmatch(rel, pattern.rstrip("/") + "/*"):
-                    return True
-            elif fnmatch.fnmatch(rel, pattern) or fnmatch.fnmatch(path.name, pattern):
-                return True
-        return False
+        return self._ignore is not None and self._ignore.ignored(path, is_dir)
 
     def _skip(self, path: Path, reason: str) -> None:
         self.stats.files_skipped += 1
@@ -141,7 +145,7 @@ class Walker:
                 self._skip(path, "symlink (not followed: may point outside the scan root)")
                 return None
             size = path.stat().st_size
-            if size > self.max_bytes:
+            if size > self.max_bytes and not self._is_program(path, size):
                 self._skip(path, f"exceeds size cap ({size} bytes)")
                 return None
             raw = path.read_bytes()
@@ -151,8 +155,17 @@ class Walker:
         if path.suffix.lower() in _CERTIFICATE_EXTENSIONS and looks_like_certificate(raw):
             return _as_pem(raw)  # public material, so it can be read like its PEM form
         if b"\x00" in raw[:4096]:
+            self.raw = raw
             return _BINARY
         return raw.decode("utf-8", errors="replace")
+
+    @staticmethod
+    def _is_program(path: Path, size: int) -> bool:
+        """Whether an oversized file is compiled code, which has its own limit."""
+        if size > MAX_BINARY_BYTES:
+            return False
+        with path.open("rb") as file:
+            return file.read(8).startswith(_PROGRAM_MAGIC)
 
 
 _CERTIFICATE_EXTENSIONS = frozenset({".der", ".cer", ".crt"})
@@ -164,19 +177,4 @@ def _as_pem(der: bytes) -> str:
 
 
 #: sentinel: file exists and is within limits, but is binary
-_BINARY = "\x00__lattice_binary__"
-
-
-def _load_gitignore(path: Path) -> list[str]:
-    """Parse the root .gitignore into fnmatch-able patterns (subset; see module doc)."""
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return []
-    patterns: list[str] = []
-    for line in text.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or line.startswith("!"):
-            continue  # negations are unsupported; skipping is the safe direction
-        patterns.append(line.lstrip("/"))
-    return patterns
+_BINARY = "\x00__pqsift_binary__"

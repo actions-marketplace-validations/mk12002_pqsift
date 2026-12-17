@@ -11,7 +11,7 @@ venv/
 .pytest_cache/
 .coverage
 htmlcov/
-lattice-report/
+pqsift-report/
 
 # Local engineering handbook / study notes (not part of the shipped project)
-lattice_breakdown/
+pqsift_breakdown/

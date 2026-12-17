@@ -5,7 +5,7 @@ byte-identical across runs except for the single ``metadata.timestamp``
 field. Components are ordered by the canonical Finding sort key (priority,
 path, line, algorithm) and all dicts are built in fixed insertion order.
 
-Fields whose values Lattice cannot ground (e.g. ``classicalSecurityLevel``)
+Fields whose values pqsift cannot ground (e.g. ``classicalSecurityLevel``)
 are omitted rather than guessed.
 """
 
@@ -16,9 +16,9 @@ import re
 import uuid
 from collections import Counter
 
-from lattice.core.deadlines import MANDATES, Mandate, due_text, key_establishment
-from lattice.core.models import CBOM, Family, Finding, Priority, QuantumStatus
-from lattice.core.severity import readiness_score
+from pqsift.core.deadlines import MANDATES, Mandate, due_text, key_establishment
+from pqsift.core.models import CBOM, KEY_PROTECTION, Family, Finding, Priority, QuantumStatus
+from pqsift.core.severity import readiness_score
 
 #: family -> CycloneDX algorithmProperties.primitive
 _PRIMITIVES: dict[Family, str] = {
@@ -75,7 +75,7 @@ def _primitive(finding: Finding) -> str:
         return override
     family = finding.asset.usage_family
     if family is None:
-        from lattice.rules.algorithms import lookup
+        from pqsift.rules.algorithms import lookup
 
         info = lookup(finding.asset.algorithm)
         family = info.family if info else Family.LIBRARY
@@ -108,7 +108,7 @@ def _crypto_properties(finding: Finding) -> dict:
         result["assetType"] = "certificate"
         if asset.not_after:
             result["certificateProperties"] = {"notValidAfter": f"{asset.not_after}T00:00:00Z"}
-    elif asset.material is not None:
+    elif asset.material not in (None, KEY_PROTECTION):
         result["assetType"] = "related-crypto-material"
         kind = asset.material if asset.material in ("private-key", "public-key") else "other"
         result["relatedCryptoMaterialProperties"] = {"type": kind}
@@ -144,28 +144,28 @@ def _component(finding: Finding, mandate: Mandate, refs: Counter[str]) -> dict:
         "occurrences": [{"location": asset.file_path, "line": asset.line_number}]
     }
     properties = [
-        {"name": "lattice:quantumStatus", "value": assessment.quantum_status.value},
-        {"name": "lattice:classicalStatus", "value": assessment.classical_status.value},
-        {"name": "lattice:hndl", "value": "true" if assessment.hndl_relevant else "false"},
-        {"name": "lattice:priority", "value": assessment.priority.value},
-        {"name": "lattice:confidence", "value": asset.confidence.value},
-        {"name": "lattice:justification", "value": assessment.justification},
-        {"name": "lattice:detector", "value": asset.detector},
+        {"name": "pqsift:quantumStatus", "value": assessment.quantum_status.value},
+        {"name": "pqsift:classicalStatus", "value": assessment.classical_status.value},
+        {"name": "pqsift:hndl", "value": "true" if assessment.hndl_relevant else "false"},
+        {"name": "pqsift:priority", "value": assessment.priority.value},
+        {"name": "pqsift:confidence", "value": asset.confidence.value},
+        {"name": "pqsift:justification", "value": assessment.justification},
+        {"name": "pqsift:detector", "value": asset.detector},
     ]
     if assessment.pqc_replacement:
-        properties.append({"name": "lattice:pqcReplacement", "value": assessment.pqc_replacement})
+        properties.append({"name": "pqsift:pqcReplacement", "value": assessment.pqc_replacement})
     if asset.digest:
-        properties.append({"name": "lattice:digest", "value": asset.digest})
+        properties.append({"name": "pqsift:digest", "value": asset.digest})
     due = due_text(finding, mandate)
     if due:
-        properties.append({"name": "lattice:deadline", "value": due})
+        properties.append({"name": "pqsift:deadline", "value": due})
     if finding.accepted_reason is not None:
-        properties.append({"name": "lattice:accepted", "value": "true"})
-        properties.append({"name": "lattice:acceptedReason", "value": finding.accepted_reason})
+        properties.append({"name": "pqsift:accepted", "value": "true"})
+        properties.append({"name": "pqsift:acceptedReason", "value": finding.accepted_reason})
     if asset.snippet:
-        properties.append({"name": "lattice:snippet", "value": asset.snippet})
+        properties.append({"name": "pqsift:snippet", "value": asset.snippet})
     if asset.note:
-        properties.append({"name": "lattice:note", "value": asset.note})
+        properties.append({"name": "pqsift:note", "value": asset.note})
     component["properties"] = properties
     return component
 
@@ -187,32 +187,32 @@ def emit(cbom: CBOM) -> str:
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",
         # derived from the content, so identical scans keep an identical serial
-        "serialNumber": f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, 'lattice:' + content)}",
+        "serialNumber": f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, 'pqsift:' + content)}",
         "version": 1,
         "metadata": {
             "timestamp": cbom.generated_at,
             "tools": {
                 "components": [
-                    {"type": "application", "name": "Lattice", "version": cbom.tool_version}
+                    {"type": "application", "name": "pqsift", "version": cbom.tool_version}
                 ]
             },
         },
         "components": components,
         "properties": [
-            {"name": "lattice:readinessScore", "value": str(readiness_score(findings))},
-            {"name": "lattice:summary", "value": summary},
+            {"name": "pqsift:readinessScore", "value": str(readiness_score(findings))},
+            {"name": "pqsift:summary", "value": summary},
             {
-                "name": "lattice:accepted",
+                "name": "pqsift:accepted",
                 "value": str(sum(1 for f in findings if f.accepted_reason is not None)),
             },
-            {"name": "lattice:mandate", "value": mandate.name},
+            {"name": "pqsift:mandate", "value": mandate.name},
             {
-                "name": "lattice:keyEstablishment",
+                "name": "pqsift:keyEstablishment",
                 "value": f"vulnerable={readiness.vulnerable} hybrid={readiness.hybrid} "
                 f"post-quantum={readiness.post_quantum}",
             },
-            {"name": "lattice:filesScanned", "value": str(cbom.stats.files_scanned)},
-            {"name": "lattice:filesSkipped", "value": str(cbom.stats.files_skipped)},
+            {"name": "pqsift:filesScanned", "value": str(cbom.stats.files_scanned)},
+            {"name": "pqsift:filesSkipped", "value": str(cbom.stats.files_skipped)},
         ],
     }
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"

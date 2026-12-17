@@ -12,9 +12,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from lattice.core.engine import scan
-from lattice.core.policy import Policy
-from lattice.detectors.registry import all_detectors
+from pqsift.core.engine import scan
+from pqsift.core.policy import Policy
+from pqsift.detectors.registry import all_detectors
 
 ORG_BASELINE = Policy(
     name="Org Modern Baseline",

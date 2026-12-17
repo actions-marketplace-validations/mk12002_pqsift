@@ -16,8 +16,8 @@ import re
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
-from lattice.core.models import Family
-from lattice.rules.algorithms import lookup
+from pqsift.core.models import Family
+from pqsift.rules.algorithms import lookup
 
 
 @dataclass(frozen=True)
@@ -102,6 +102,7 @@ _HYBRID_SETS = {
     "SecP256r1MLKEM768": "ML-KEM-768",
     "SecP384r1MLKEM1024": "ML-KEM-1024",
 }
+_HYBRIDS["xwing"] = "X25519MLKEM768"
 _DRAFT = "pre-standard name: confirm the implementation follows the final FIPS"
 
 _FLAT = {
@@ -179,6 +180,35 @@ _FLAT = {
     "hsslms": Parsed("LMS", _SIG),
     "xmss": Parsed("XMSS", _SIG),
     "xmssmt": Parsed("XMSS", _SIG),
+    "tea": Parsed("TEA"),
+    "xtea": Parsed("TEA"),
+    "xxtea": Parsed("TEA"),
+    "symmetricdefault": Parsed("AES-256", key_size=256, mode="GCM"),  # AWS KMS
+    # DNSSEC algorithm mnemonics
+    "rsamd5": Parsed("RSA", _SIG, digest="MD5"),
+    "rsasha1": Parsed("RSA", _SIG, digest="SHA-1"),
+    "rsasha1nsec3sha1": Parsed("RSA", _SIG, digest="SHA-1"),
+    "nsec3rsasha1": Parsed("RSA", _SIG, digest="SHA-1"),
+    "rsasha256": Parsed("RSA", _SIG, digest="SHA-256"),
+    "rsasha512": Parsed("RSA", _SIG, digest="SHA-512"),
+    "ecdsap256sha256": Parsed("ECDSA", _SIG, curve="P-256", digest="SHA-256"),
+    "ecdsap384sha384": Parsed("ECDSA", _SIG, curve="P-384", digest="SHA-384"),
+    # Kerberos encryption types
+    "arcfourhmac": Parsed("RC4"),
+    "arcfourhmacmd5": Parsed("RC4"),
+    "rc4hmac": Parsed("RC4"),
+    "descbccrc": Parsed("DES", mode="CBC"),
+    "descbcmd5": Parsed("DES", mode="CBC"),
+    "descbcmd4": Parsed("DES", mode="CBC"),
+    "des3cbcsha1": Parsed("3DES", mode="CBC"),
+    "des3cbcsha1kd": Parsed("3DES", mode="CBC"),
+    "des3hmacsha1": Parsed("3DES", mode="CBC"),
+    "aes128cts": Parsed("AES-128", key_size=128, mode="CTS"),
+    "aes256cts": Parsed("AES-256", key_size=256, mode="CTS"),
+    # HPKE key encapsulation (RFC 9180)
+    "dhkemx25519hkdfsha256": Parsed("ECDH", _KEX, curve="X25519"),
+    "dhkemp256hkdfsha256": Parsed("ECDH", _KEX, curve="P-256"),
+    "dhkemp384hkdfsha384": Parsed("ECDH", _KEX, curve="P-384"),
 }
 
 _BLOCK = re.compile(
@@ -212,12 +242,26 @@ _KMS = re.compile(
 )
 
 
+_STATEFUL = re.compile(
+    r"^(?:hss[/-])?(?P<lms>lms|lmots|lm-ots)-sha(?:256|ke)-(?:m|n)(?P<n>24|32)-(?:h|w)(?P<h>\d+)$"
+    r"|^xmss(?P<mt>mt|\^mt)?-(?:sha2|shake|shake256)-(?P<tree>\d+(?:/\d+)?)-(?P<bits>\d+)$"
+)
+_AES_REORDERED = re.compile(r"^aes-?(gcm|cbc|ctr|ccm|ecb|xts|siv|gcm-siv|kw)-?(128|192|256)$")
+_KERBEROS_AES = re.compile(r"^aes(128|256)-cts-hmac-sha\d+-\d+$")
+_SIZED_RSA = re.compile(
+    r"^rsa-?(?P<pad>pss|oaep|pkcs1(?:-?v1-?5)?)?-?(?P<size>1024|2048|3072|4096|8192)(?:-(?P<h>sha-?\d+))?$"
+)
+_EC_ON_CURVE = re.compile(
+    r"^(?P<a>ecdsa|ecdh|ec|ecc)-?(?P<c>(?:secp|prime|nistp?|p-?|brainpoolp)[a-z0-9]+?)(?:-(?P<h>sha-?\d+))?$"
+)
+
+
 def canonical_digest(name: str) -> str | None:
     """Canonical digest label, preserving the SHA-3 output size."""
     raw = name.strip().lower().replace("_", "-").replace("/", "-")
     if not _HASH_NAME.match(raw):
         return None
-    sha3 = re.match(r"^sha3-?(\d+)$", raw)
+    sha3 = re.match(r"^sha3-?(224|256|384|512)$", raw)
     if sha3:
         return f"SHA3-{sha3.group(1)}"
     compact = raw.replace("-", "")
@@ -291,6 +335,34 @@ def _post_quantum(name: str, compact: str) -> Parsed | None:
         if m.group(1):
             pset = f"SLH-DSA-{m.group(1).upper()}-{m.group(2)}{m.group(3)}"
         return Parsed("SLH-DSA", _SIG, parameter_set=pset, note=_DRAFT if "sphincs" in name else "")
+    return None
+
+
+def _composed(name: str) -> Parsed | None:
+    """Names that spell out size, curve or tree: ``RSA-PSS-3072``, ``LMS_SHA256_M32_H10``."""
+    m = _STATEFUL.match(name)
+    if m:
+        algorithm = "LMS" if m.group("lms") else "XMSS"
+        return Parsed(algorithm, _SIG, parameter_set=name.upper())
+    m = _AES_REORDERED.match(name)
+    if m:
+        return Parsed(f"AES-{m.group(2)}", key_size=int(m.group(2)), mode=m.group(1).upper())
+    m = _KERBEROS_AES.match(name)
+    if m:
+        return Parsed(f"AES-{m.group(1)}", key_size=int(m.group(1)), mode="CTS")
+    m = _SIZED_RSA.match(name)
+    if m:
+        padding = m.group("pad") or ""
+        family = _ENC if padding == "oaep" else _SIG if padding or m.group("h") else None
+        digest = canonical_digest(m.group("h")) if m.group("h") else None
+        return Parsed("RSA", family, key_size=int(m.group("size")), digest=digest)
+    m = _EC_ON_CURVE.match(name)
+    curve = canonical_curve(m.group("c")) if m else None
+    if m and curve:
+        digest = canonical_digest(m.group("h")) if m.group("h") else None
+        if m.group("a") == "ecdh":
+            return Parsed("ECDH", _KEX, curve=curve)
+        return Parsed("ECDSA", _SIG if digest else None, curve=curve, digest=digest)
     return None
 
 
@@ -422,7 +494,9 @@ def _parse(raw: str) -> tuple[Parsed, ...]:
         return ()
     name = re.sub(r"@(?:openssh|libssh|lysator|ssh)\.[a-z.]+$", "", name)
     name = re.sub(r"^hmac-(.*)-etm$", r"hmac-\1", name)
-    if "/" in name and not name.startswith("sha"):
+    if name in ("hss/lms", "hss-lms"):
+        return (Parsed("LMS", _SIG),)
+    if "/" in name and not name.startswith(("sha", "xmss")):
         return _transformation(raw.strip())
     compact = re.sub(r"[^a-z0-9]", "", name)
 
@@ -441,6 +515,9 @@ def _parse(raw: str) -> tuple[Parsed, ...]:
     flat = _FLAT.get(compact)
     if flat:
         return (flat,)
+    composed = _composed(name)
+    if composed:
+        return (composed,)
     signatures = _signature(name)
     if signatures:
         return tuple(signatures)

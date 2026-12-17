@@ -1,12 +1,15 @@
 """Config & key-material detector: PEM/certs/keystores and TLS configuration.
 
 Hard rules, tested explicitly:
-- Private-key material is reported by *location and type only*. The key body
-  is never decoded, stored, or echoed into any report.
+- A private key is reported by location and by its public label: algorithm,
+  curve, size. ``core.der.Peek`` stops decoding where the secret begins, and
+  nothing but the label is kept or echoed.
 - Certificates and public keys are public material; a minimal, defensive DER
-  walk extracts only the algorithm OIDs. Anything that does not parse
+  walk reads algorithm, size, curve and expiry. Anything that does not parse
   cleanly is reported as presence-only with algorithm UNKNOWN — never
   guessed.
+- Encrypted keystores are never opened. The algorithms protecting them are
+  named outside the encryption and are reported.
 - TLS config lines are matched against known directives (nginx, Apache,
   OpenSSL cnf); protocols below TLS 1.2 and weak cipher-suite tokens are
   flagged. Free-text mentions of "TLSv1" outside a directive are ignored.
@@ -16,26 +19,46 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import PurePath
+from typing import Any
 
-from lattice.core.der import children as _children
-from lattice.core.der import decode_oid as _decode_oid
-from lattice.core.der import read_tlv as _read_tlv
-from lattice.core.models import Confidence, CryptoAsset, Family
-from lattice.detectors.base import Detector, make_snippet
-from lattice.rules.algorithms import lookup
+from pqsift.core.der import (
+    KeyLabel,
+    Peek,
+    java_keystore_certificates,
+    looks_like_certificate,
+    openssh_label,
+    private_key_label,
+    walk_der,
+)
+from pqsift.core.der import children as _children
+from pqsift.core.der import decode_oid as _decode_oid
+from pqsift.core.der import read_tlv as _read_tlv
+from pqsift.core.models import KEY_PROTECTION, Confidence, CryptoAsset, Family
+from pqsift.detectors.base import Detector, make_snippet
+from pqsift.rules.algorithms import lookup
+from pqsift.rules.names import canonical_curve, parse
 
 _KEY_EXTENSIONS = {".pem", ".key", ".crt", ".cer", ".csr", ".pub", ".p8"}
-_BINARY_KEY_EXTENSIONS = {".p12", ".pfx", ".der", ".jks", ".keystore"}
+_BINARY_KEY_EXTENSIONS = {
+    ".p12", ".pfx", ".der", ".jks", ".jceks", ".keystore", ".truststore", ".ks", ".bcfks", ".p7b", ".p7c",
+}  # fmt: skip
 #: files that often embed PEM text or base64-encoded PEM (Kubernetes secrets)
 _EMBEDDING_EXTENSIONS = {".yaml", ".yml", ".json", ".env", ".tf", ".tfvars", ".properties"}
 _KEY_FILE_NAME = re.compile(
     r"(?:^|[_.-])id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?$|^(?:authorized_keys|known_hosts)2?$", re.I
 )
 _CONFIG_EXTENSIONS = {".conf", ".cnf", ".cfg", ".ini"}
+#: source code, where keys get pasted into string literals
+_SOURCE_EXTENSIONS = {
+    ".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".java", ".kt", ".scala", ".go", ".c", ".h",
+    ".cc", ".cpp", ".hpp", ".cs", ".rs", ".rb", ".php", ".swift", ".sh", ".xml", ".toml", ".sql",
+}  # fmt: skip
+_JSON_KEY_EXTENSIONS = {".json", ".jwk", ".jwks"}
 
 _PEM_BEGIN = re.compile(r"^-----BEGIN ([A-Z0-9 ]+)-----\s*$")
 
@@ -118,6 +141,48 @@ _CURVES_25519 = {
     "1.3.101.113": "Ed448",
 }
 
+#: a whole PEM block inside a string literal, possibly split over several
+_PASTED_PEM = re.compile(
+    r"-----BEGIN (?P<label>[A-Z0-9 ]{5,40})-----(?P<body>(?:(?!-----).){60,20000})-----END (?P=label)-----",
+    re.DOTALL,
+)
+_LITERAL_JOIN = re.compile(r"\\+[nr]|[\"'`]\s*[+.,&_\\]?\s*(?:vbCrLf)?\s*[\"'`]|\s+")
+
+#: algorithms named outside the encrypted part of a keystore or key
+_PROTECTION_OIDS: dict[str, tuple[str, int | None, str | None, Family | None, str | None]] = {
+    "1.2.840.113549.1.5.12": ("PBKDF2", None, None, Family.KDF, None),
+    "1.3.6.1.4.1.11591.4.11": ("SCRYPT", None, None, Family.KDF, None),
+    "2.16.840.1.101.3.4.1.2": ("AES-128", 128, "CBC", None, None),
+    "2.16.840.1.101.3.4.1.22": ("AES-192", 192, "CBC", None, None),
+    "2.16.840.1.101.3.4.1.42": ("AES-256", 256, "CBC", None, None),
+    "2.16.840.1.101.3.4.1.6": ("AES-128", 128, "GCM", None, None),
+    "2.16.840.1.101.3.4.1.46": ("AES-256", 256, "GCM", None, None),
+    "1.2.840.113549.3.7": ("3DES", None, "CBC", None, None),
+    "1.3.14.3.2.7": ("DES", None, "CBC", None, None),
+    "1.2.840.113549.3.2": ("RC2", None, "CBC", None, None),
+    "1.2.840.113549.1.12.1.1": ("RC4", 128, None, None, None),
+    "1.2.840.113549.1.12.1.2": ("RC4", 40, None, None, None),
+    "1.2.840.113549.1.12.1.3": ("3DES", None, "CBC", None, None),
+    "1.2.840.113549.1.12.1.4": ("3DES", None, "CBC", None, None),
+    "1.2.840.113549.1.12.1.5": ("RC2", 128, "CBC", None, None),
+    "1.2.840.113549.1.12.1.6": ("RC2", 40, "CBC", None, None),
+    "1.2.840.113549.1.5.3": ("DES", None, "CBC", None, None),
+    "1.2.840.113549.1.5.10": ("DES", None, "CBC", None, None),
+}
+_PRF_OIDS = {
+    "1.2.840.113549.2.7": "SHA-1",
+    "1.2.840.113549.2.9": "SHA-256",
+    "1.2.840.113549.2.10": "SHA-384",
+    "1.2.840.113549.2.11": "SHA-512",
+}
+_MAC_DIGEST_OIDS = {
+    "1.2.840.113549.2.5": "MD5",
+    "1.3.14.3.2.26": "SHA-1",
+    "2.16.840.1.101.3.4.2.1": "SHA-256",
+    "2.16.840.1.101.3.4.2.2": "SHA-384",
+    "2.16.840.1.101.3.4.2.3": "SHA-512",
+}
+
 #: base64 of "-----BEGIN ", the start of PEM text stored as a secret value
 _ENCODED_PEM = re.compile(r"LS0tLS1CRUdJTi[A-Za-z0-9+/]+={0,2}")
 
@@ -150,40 +215,211 @@ class ConfigDetector(Detector):
     """Detector for certificates, key files, keystores, and TLS configuration."""
 
     name = "config"
-    accepts_binary = True
 
     def applies_to(self, path: PurePath) -> bool:
         suffix = path.suffix.lower()
         if suffix in _KEY_EXTENSIONS | _BINARY_KEY_EXTENSIONS | _CONFIG_EXTENSIONS:
             return True
-        if suffix in _EMBEDDING_EXTENSIONS:
+        if suffix in _EMBEDDING_EXTENSIONS | _SOURCE_EXTENSIONS | _JSON_KEY_EXTENSIONS:
             return True
         return _KEY_FILE_NAME.search(path.name) is not None
 
     def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
         suffix = path.suffix.lower()
-        if not content:
-            if suffix in _BINARY_KEY_EXTENSIONS:
-                yield CryptoAsset(
-                    algorithm="UNKNOWN",
-                    file_path=str(path),
-                    line_number=1,
-                    detector=self.name,
-                    confidence=Confidence.HIGH,
-                    snippet="",
-                    usage_family=Family.KEY_MATERIAL,
-                    material="keystore",
-                    note=f"binary key/keystore file ({suffix}); contents not read",
-                )
-            return
         lines = content.splitlines()
+        if suffix in _SOURCE_EXTENSIONS:
+            if "-----BEGIN " in content:
+                yield from self._scan_pasted_pem(path, content)
+            return
         if "-----BEGIN " in content:
-            yield from self._scan_pem_blocks(path, lines)
+            found = list(self._scan_pem_blocks(path, lines))
+            yield from found or self._scan_pasted_pem(path, content)
+        if suffix in _JSON_KEY_EXTENSIONS and '"kty"' in content:
+            yield from self._scan_json_keys(path, content, lines)
         if suffix in _EMBEDDING_EXTENSIONS:
             yield from self._scan_encoded_pem(path, lines)
             return
         yield from self._scan_ssh_keys(path, lines)
         yield from self._scan_tls_config(path, lines)
+
+    def detect_binary(self, path: PurePath, raw: bytes) -> Iterable[CryptoAsset]:
+        """Keystores and DER keys: public certificates, labels, protecting algorithms."""
+        suffix = path.suffix.lower()
+        if suffix not in _BINARY_KEY_EXTENSIONS | _KEY_EXTENSIONS and raw[:4] not in (
+            b"\xfe\xed\xfe\xed",
+            b"\xce\xce\xce\xce",
+        ):
+            return
+        certificates = java_keystore_certificates(raw)
+        label = None if certificates else private_key_label(Peek(raw))
+        if label is not None:
+            yield from self._private_key(path, 1, f"DER private key ({suffix})", label)
+            return
+        if _spki_algorithm_oid(raw) in _PUBLIC_KEY_OIDS:
+            encoded = base64.b64encode(raw).decode("ascii")
+            yield from self._public_key_assets(path, 1, encoded)
+            return
+        yield CryptoAsset(
+            algorithm="UNKNOWN",
+            file_path=str(path),
+            line_number=1,
+            detector=self.name,
+            confidence=Confidence.HIGH,
+            usage_family=Family.KEY_MATERIAL,
+            material="keystore",
+            note=f"binary key/keystore file ({suffix}); encrypted contents not opened",
+        )
+        if raw[:1] == b"\x30":
+            elements = list(walk_der(raw))
+            certificates = [whole for tag, _, whole in elements if tag == 0x30][:4000]
+            certificates = [whole for whole in certificates if looks_like_certificate(whole)]
+            oids = [_decode_oid(value) or "" for tag, value, _ in elements if tag == 0x06]
+            yield from self._protection(path, 1, oids, suffix in (".p12", ".pfx"))
+        for certificate in certificates:
+            encoded = base64.b64encode(certificate).decode("ascii")
+            for asset in self._certificate_assets(path, 1, encoded, "CERTIFICATE"):
+                yield replace(asset, snippet="", note=f"in keystore; {asset.note}")
+
+    # -- keys outside key files ---------------------------------------------------
+
+    def _scan_pasted_pem(self, path: PurePath, content: str) -> Iterator[CryptoAsset]:
+        """Keys and certificates pasted into string literals, where they really decode."""
+        for m in _PASTED_PEM.finditer(content):
+            label = m.group("label")
+            body = _LITERAL_JOIN.sub("", m.group("body")).strip("\"'`+.,\\")
+            if label in _PRIVATE_KEY_LABELS:
+                if not self._readable_label(label, body):
+                    continue
+            elif not (_decode_b64(body) or b"").startswith(b"\x30"):
+                continue
+            line = content.count("\n", 0, m.start()) + 1
+            for asset in self._scan_pem_blocks(
+                path, [f"-----BEGIN {label}-----", body, f"-----END {label}-----"]
+            ):
+                yield replace(asset, line_number=line, note=f"embedded in source; {asset.note}")
+
+    @staticmethod
+    def _readable_label(label: str, body: str) -> bool:
+        data = Peek(body)
+        if label == "OPENSSH PRIVATE KEY":
+            return openssh_label(data) is not None
+        return private_key_label(data) is not None
+
+    def _scan_json_keys(
+        self, path: PurePath, content: str, lines: list[str]
+    ) -> Iterator[CryptoAsset]:
+        """JSON Web Keys: type, curve and modulus length; private members are ignored."""
+        try:
+            document = json.loads(content)
+        except (ValueError, RecursionError):
+            return
+        keys: list[dict[str, Any]] = []
+        pending: list[Any] = [document]
+        while pending and len(keys) < 1000:
+            item = pending.pop()
+            if isinstance(item, dict):
+                if isinstance(item.get("kty"), str):
+                    keys.append(item)
+                else:
+                    pending.extend(reversed(list(item.values())))
+            elif isinstance(item, list):
+                pending.extend(reversed(item))
+        places = [i for i, line in enumerate(lines, start=1) for _ in re.findall('"kty"', line)]
+        for key, line in zip(keys, places, strict=False):
+            yield from self._json_key(path, line, key)
+
+    def _json_key(self, path: PurePath, line: int, key: dict[str, Any]) -> Iterator[CryptoAsset]:
+        kind, curve = key["kty"], str(key.get("crv", ""))
+        named = parse(str(key.get("alg", "")))
+        size, algorithm = None, None
+        family = Family.SIGNATURE if key.get("use") == "sig" else None
+        if kind == "RSA":
+            algorithm = "RSA"
+            modulus = key.get("n")
+            size = len(modulus.rstrip("=")) * 6 // 64 * 64 if isinstance(modulus, str) else None
+            family = family or (named[0].family if named else None)
+        elif kind == "EC":
+            exchange = key.get("use") == "enc" or str(key.get("alg", "")).startswith("ECDH")
+            algorithm = "ECDH" if exchange else "ECDSA"
+            family = Family.KEY_EXCHANGE if exchange else Family.SIGNATURE
+        elif kind == "OKP":
+            algorithm = "ECDH" if curve.startswith("X") else "EDDSA"
+            family = None
+        elif named:
+            algorithm, size, family = named[0].algorithm, named[0].key_size, named[0].family
+        if algorithm is None:
+            return
+        yield CryptoAsset(
+            algorithm=algorithm,
+            file_path=str(path),
+            line_number=line,
+            detector=self.name,
+            confidence=Confidence.HIGH,
+            snippet=f'"kty": "{kind}" [key material not shown]',
+            key_size=size or None,
+            curve=canonical_curve(curve) or (curve if kind == "OKP" else None),
+            usage_family=family,
+            parameter_set=named[0].parameter_set if named else None,
+            material="private-key" if "d" in key or "k" in key else "public-key",
+            note="JSON Web Key",
+        )
+
+    def _private_key(
+        self, path: PurePath, line: int, snippet: str, label: KeyLabel
+    ) -> Iterator[CryptoAsset]:
+        """A private key described by its public label, or by what protects it."""
+        oid = label.oid or ""
+        algorithm = _PUBLIC_KEY_OIDS.get(oid)
+        base = CryptoAsset(
+            algorithm=algorithm or "UNKNOWN",
+            file_path=str(path),
+            line_number=line,
+            detector=self.name,
+            confidence=Confidence.HIGH,
+            snippet=f"{snippet} [key not read]",
+            key_size=label.modulus_bits,
+            curve=_CURVE_OIDS.get(label.parameter_oid or "") or _CURVES_25519.get(oid),
+            parameter_set=_PARAMETER_SETS.get(oid),
+            usage_family=None if algorithm else Family.KEY_MATERIAL,
+            material="private-key",
+            note="private key: only its public label was read; scored conservatively",
+        )
+        yield base
+        if label.protection:
+            elements = walk_der(b"\x30" + _length(len(label.protection)) + label.protection)
+            oids = [_decode_oid(value) or "" for tag, value, _ in elements if tag == 0x06]
+            yield from self._protection(path, line, oids, keystore=False)
+
+    def _protection(
+        self, path: PurePath, line: int, oids: list[str], keystore: bool
+    ) -> Iterator[CryptoAsset]:
+        """Algorithms that protect a key or keystore, from identifiers outside it."""
+        what = "keystore" if keystore else "private key"
+        prf = next((_PRF_OIDS[oid] for oid in oids if oid in _PRF_OIDS), None)
+        base = CryptoAsset("", str(path), line, self.name, Confidence.HIGH, material=KEY_PROTECTION)
+        for oid in dict.fromkeys(oids):
+            known = _PROTECTION_OIDS.get(oid)
+            if known is None:
+                continue
+            algorithm, size, mode, family, _ = known
+            yield replace(
+                base,
+                algorithm=algorithm,
+                key_size=size,
+                mode=mode,
+                usage_family=family,
+                digest=(prf or "SHA-1") if algorithm == "PBKDF2" else None,
+                note=f"protects the {what}",
+            )
+        digests = [_MAC_DIGEST_OIDS[oid] for oid in oids if oid in _MAC_DIGEST_OIDS]
+        if keystore and digests:
+            yield replace(
+                base,
+                algorithm="HMAC",
+                usage_family=Family.MAC,
+                digest=digests[-1],
+                note="integrity check of the keystore",
+            )
 
     # -- SSH public keys ----------------------------------------------------------
 
@@ -230,7 +466,7 @@ class ConfigDetector(Detector):
         """PEM text stored base64-encoded, as in a Kubernetes TLS secret.
 
         The label is decoded first; only certificates and public keys are read
-        further. A private key is reported from its label alone.
+        further. Of a private key, just enough is decoded to read its label.
         """
         for number, line in enumerate(lines, start=1):
             for m in _ENCODED_PEM.finditer(line):
@@ -238,7 +474,14 @@ class ConfigDetector(Detector):
                 label = re.match(rb"-----BEGIN ([A-Z0-9 ]+)-----", head or b"")
                 if not label:
                     continue
-                if b"PRIVATE" in label.group(1):
+                name = label.group(1).decode("ascii")
+                if "PRIVATE" in name:
+                    peek = Peek.encoded_pem(m.group(), len(label.group()))
+                    found = private_key_label(peek) if name != "OPENSSH PRIVATE KEY" else None
+                    if found:
+                        snippet = f"-----BEGIN {name}-----"
+                        yield from self._private_key(path, number, snippet, found)
+                        continue
                     text = [label.group().decode("ascii")]
                 else:
                     text = (_decode_b64(m.group()) or b"").decode("ascii", "replace").splitlines()
@@ -258,21 +501,7 @@ class ConfigDetector(Detector):
             start_line = i + 1  # 1-based
             body, end = self._pem_body(lines, i + 1, label)
             if label in _PRIVATE_KEY_LABELS:
-                algorithm = _PRIVATE_KEY_LABELS[label] or "UNKNOWN"
-                yield CryptoAsset(
-                    algorithm=algorithm,
-                    file_path=str(path),
-                    line_number=start_line,
-                    detector=self.name,
-                    confidence=Confidence.HIGH,
-                    snippet=f"-----BEGIN {label}----- [body not read]",
-                    usage_family=None if _PRIVATE_KEY_LABELS[label] else Family.KEY_MATERIAL,
-                    material="private-key",
-                    note=(
-                        "private-key material: location and type reported only; "
-                        "key usage is unknown, scored conservatively"
-                    ),
-                )
+                yield from self._private_pem(path, start_line, body, label)
             elif label in _CERTIFICATE_LABELS:
                 yield from self._certificate_assets(path, start_line, body, label)
             elif label in ("DH PARAMETERS", "X9.42 DH PARAMETERS", "RSA PUBLIC KEY"):
@@ -281,6 +510,77 @@ class ConfigDetector(Detector):
                 yield from self._public_key_assets(path, start_line, body)
             i = end
         return
+
+    def _private_pem(
+        self, path: PurePath, line: int, body: str, label: str
+    ) -> Iterator[CryptoAsset]:
+        snippet = f"-----BEGIN {label}-----"
+        encrypted = _DEK_INFO.search(body)
+        if label == "OPENSSH PRIVATE KEY":
+            ssh = openssh_label(Peek(body))
+            if ssh:
+                yield from self._openssh_key(path, line, snippet, ssh)
+                return
+        elif encrypted is None:
+            found = private_key_label(Peek(body))
+            if found:
+                yield from self._private_key(path, line, snippet, found)
+                return
+        algorithm = _PRIVATE_KEY_LABELS[label]
+        asset = CryptoAsset(
+            algorithm=algorithm or "UNKNOWN",
+            file_path=str(path),
+            line_number=line,
+            detector=self.name,
+            confidence=Confidence.HIGH,
+            snippet=f"{snippet} [key not read]",
+            usage_family=None if algorithm else Family.KEY_MATERIAL,
+            material="private-key",
+            note="private key: location and type only; scored conservatively",
+        )
+        yield asset
+        for parsed in parse(encrypted.group(1)) if encrypted else []:
+            yield replace(
+                asset,
+                algorithm=parsed.algorithm,
+                key_size=parsed.key_size,
+                mode=parsed.mode,
+                usage_family=parsed.family,
+                material=KEY_PROTECTION,
+                note="protects the private key",
+            )
+
+    def _openssh_key(
+        self, path: PurePath, line: int, snippet: str, ssh: tuple[str, str, bytes]
+    ) -> Iterator[CryptoAsset]:
+        cipher, derivation, public = ssh
+        length = int.from_bytes(public[:4], "big")
+        kind = public[4 : 4 + length].decode("ascii", "replace")
+        text = f"{kind} {base64.b64encode(public).decode('ascii')}"
+        for asset in self._scan_ssh_keys(path, [text]):
+            yield replace(
+                asset,
+                line_number=line,
+                snippet=f"{snippet} [key not read]",
+                material="private-key",
+                note="OpenSSH private key: only its public half was read",
+            )
+        if cipher != "none":
+            for name in (cipher, derivation):
+                for parsed in parse(name):
+                    yield CryptoAsset(
+                        algorithm=parsed.algorithm,
+                        file_path=str(path),
+                        line_number=line,
+                        detector=self.name,
+                        confidence=Confidence.HIGH,
+                        snippet=f"{snippet} [key not read]",
+                        key_size=parsed.key_size,
+                        mode=parsed.mode,
+                        usage_family=parsed.family,
+                        material=KEY_PROTECTION,
+                        note="protects the private key",
+                    )
 
     @staticmethod
     def _pem_body(lines: list[str], start: int, label: str) -> tuple[str, int]:
@@ -450,6 +750,17 @@ class ConfigDetector(Detector):
 
 
 # -- minimal defensive DER walking (certificates/public keys are public data) --
+
+
+#: ``DEK-Info: AES-256-CBC,<iv>`` in front of a traditionally encrypted key
+_DEK_INFO = re.compile(r"DEK-Info:\s*([A-Z0-9-]+)")
+
+
+def _length(size: int) -> bytes:
+    if size < 0x80:
+        return bytes([size])
+    encoded = size.to_bytes((size.bit_length() + 7) // 8, "big")
+    return bytes([0x80 | len(encoded)]) + encoded
 
 
 def _decode_b64(body: str) -> bytes | None:

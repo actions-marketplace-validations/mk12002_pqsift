@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import PurePosixPath
 
-from lattice.detectors.python_det import PythonDetector
+from pqsift.detectors.python_det import PythonDetector
 
 
 def _detect(source: str):

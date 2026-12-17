@@ -2,17 +2,17 @@
 
 A **DOI (Digital Object Identifier)** is a permanent, citable identifier. Archiving a
 GitHub release on **Zenodo** mints one automatically, so instead of handing someone a
-GitHub URL you can write *"Lattice v0.5.0, DOI: 10.5281/zenodo.XXXXXXX."* This is the
+GitHub URL you can write *"pqsift v0.5.0, DOI: 10.5281/zenodo.XXXXXXX."* This is the
 single cheapest credibility upgrade for the project.
 
-Lattice is already prepared for this: [`CITATION.cff`](https://github.com/mk12002/Lattice/blob/main/CITATION.cff) supplies the
+pqsift is already prepared for this: [`CITATION.cff`](https://github.com/mk12002/pqsift/blob/main/CITATION.cff) supplies the
 citation metadata Zenodo reads.
 
 ## One-time setup (maintainer action — needs your Zenodo/GitHub accounts)
 
 1. Sign in at <https://zenodo.org> with GitHub (or link your GitHub account under
    Zenodo → *Settings → GitHub*).
-2. On the Zenodo **GitHub** page, find `mk12002/Lattice` and flip its toggle **On**. This
+2. On the Zenodo **GitHub** page, find `mk12002/pqsift` and flip its toggle **On**. This
    tells Zenodo to archive future releases of this repo.
 3. (Optional) Pre-reserve a concept DOI so you can put the badge in the README before the
    first release: Zenodo → *New upload → Reserve DOI*. Otherwise the DOI appears after the
@@ -49,7 +49,7 @@ doi: 10.5281/zenodo.XXXXXXX
 
 ## Then you can cite it properly
 
-> Lattice contributors. *Lattice: a crypto-agility and post-quantum-readiness scanner*,
+> pqsift contributors. *pqsift: a crypto-agility and post-quantum-readiness scanner*,
 > version 0.5.0, 2026. Zenodo. https://doi.org/10.5281/zenodo.XXXXXXX
 
 GitHub also renders a **"Cite this repository"** button from `CITATION.cff`, and once the

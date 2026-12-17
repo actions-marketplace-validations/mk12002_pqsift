@@ -1,7 +1,7 @@
 # Examples
 
-Runnable examples for using Lattice from the command line and as a Python library.
-Install Lattice first (`pip install -e .` from the repo root), then run any script.
+Runnable examples for using pqsift from the command line and as a Python library.
+Install pqsift first (`pip install -e .` from the repo root), then run any script.
 
 | File | Shows |
 |---|---|

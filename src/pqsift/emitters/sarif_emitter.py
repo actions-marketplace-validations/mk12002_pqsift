@@ -1,6 +1,6 @@
 """SARIF 2.1.0 emitter for CI code-scanning integration.
 
-Rule ids are ``LATTICE-<ALGORITHM>``; every result carries a physical
+Rule ids are ``PQSIFT-<ALGORITHM>``; every result carries a physical
 location (file + start line). Priorities map onto SARIF levels:
 P0/P1 -> error, P2 -> warning, P3 -> note, compliant/informational -> none.
 Each rule carries ``security-severity`` so GitHub can rank it, and each result
@@ -14,9 +14,9 @@ import hashlib
 import json
 from collections import Counter
 
-from lattice.core.deadlines import MANDATES, Mandate, due_text
-from lattice.core.models import CBOM, Finding, Priority
-from lattice.rules.algorithms import lookup
+from pqsift.core.deadlines import MANDATES, Mandate, due_text
+from pqsift.core.models import CBOM, Finding, Priority
+from pqsift.rules.algorithms import lookup
 
 _SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 
@@ -29,7 +29,7 @@ _LEVELS: dict[Priority, str] = {
 }
 
 
-#: GitHub code scanning reads this as a CVSS-like band; it is Lattice's own
+#: GitHub code scanning reads this as a CVSS-like band; it is pqsift's own
 #: priority on that scale, not a CVSS score.
 _SECURITY_SEVERITY: dict[Priority, str] = {
     Priority.P0: "9.0",
@@ -40,7 +40,7 @@ _SECURITY_SEVERITY: dict[Priority, str] = {
 
 
 def _rule_id(finding: Finding) -> str:
-    return "LATTICE-" + finding.asset.algorithm.upper().replace(" ", "-").replace("/", "-")
+    return "PQSIFT-" + finding.asset.algorithm.upper().replace(" ", "-").replace("/", "-")
 
 
 def _rule(finding: Finding) -> dict:
@@ -48,7 +48,7 @@ def _rule(finding: Finding) -> dict:
     description = (
         info.notes
         if info
-        else "Cryptographic component inventoried by Lattice (no knowledge-base judgment)."
+        else "Cryptographic component inventoried by pqsift (no knowledge-base judgment)."
     )
     rule: dict = {
         "id": _rule_id(finding),
@@ -96,7 +96,7 @@ def _result(finding: Finding, mandate: Mandate, seen: Counter[str]) -> dict:
                 }
             }
         ],
-        "partialFingerprints": {"latticeFinding/v1": _fingerprint(finding, seen)},
+        "partialFingerprints": {"pqsiftFinding/v1": _fingerprint(finding, seen)},
         "properties": {
             "priority": finding.assessment.priority.value,
             "quantumStatus": finding.assessment.quantum_status.value,
@@ -129,9 +129,9 @@ def emit(cbom: CBOM) -> str:
             {
                 "tool": {
                     "driver": {
-                        "name": "Lattice",
+                        "name": "pqsift",
                         "version": cbom.tool_version,
-                        "informationUri": "https://github.com/mk12002/Lattice",
+                        "informationUri": "https://github.com/mk12002/pqsift",
                         "rules": [rules[k] for k in sorted(rules)],
                     }
                 },

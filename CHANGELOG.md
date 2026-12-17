@@ -2,6 +2,16 @@
 
 ## v0.5.0 — unreleased (accuracy, deadlines, migration plan, pull-request action)
 
+### The project is now called pqsift
+
+It was called Lattice. That name was taken on PyPI and shared with thousands of repositories.
+
+- Install `pqsift`, run `pqsift`, import `pqsift`. `pqsift .` is short for `pqsift scan .`.
+- The settings file is `pqsift.toml`; an existing `lattice.toml` still works.
+- CBOM properties start with `pqsift:`. `diff`, `trend` and `--baseline` still read older files.
+- Reports go to `pqsift-report/`.
+- Entries below for older versions use the new name as well.
+
 ### Read first if you upgrade
 
 Scores and priorities change, so compare old and new CBOMs with care.
@@ -12,9 +22,14 @@ Scores and priorities change, so compare old and new CBOMs with care.
   computer.
 - A broken hash inside HMAC or a KDF is P2, and P3 where the code says `usedforsecurity=False`.
 - RSA used only for signing in a file is P1, not P0.
-- `lattice diff` leaves out accepted findings. They used to trip the gate.
+- `pqsift diff` leaves out accepted findings. They used to trip the gate.
 - `--format all` also writes `summary.md`.
 - PEM headers around text that is not a real certificate are no longer reported.
+- **The public label of a private key is now read** (algorithm, curve, size). Before, the key body
+  was not decoded at all. The secret part is still never read; see the
+  [threat model](docs/THREAT_MODEL.md).
+- **`dist`, `build` and `target` are scanned** unless `.gitignore` lists them. `--skip-build-output`
+  restores the old behaviour.
 - In the CBOM, `metadata.tools` follows the CycloneDX 1.6 shape.
 
 ### New
@@ -22,12 +37,20 @@ Scores and priorities change, so compare old and new CBOMs with care.
 - **Deadlines** on every finding from NIST IR 8547, plus `--mandate nist|us-federal` as a gate.
 - **`--policy pqc-kex`** and a *post-quantum key establishment* percentage, for the 2030
   requirement.
-- **`lattice plan`**: ordered migration plan with locations, dates and example code.
-- **`lattice trend`**: progress across stored CBOMs.
-- **`lattice mcp`**: read-only MCP server for AI assistants.
+- **`pqsift plan`**: ordered migration plan with locations, dates and example code.
+- **`pqsift trend`**: progress across stored CBOMs.
+- **`pqsift mcp`**: read-only MCP server for AI assistants.
 - **`--baseline`**: gate on new findings in a single command.
 - **GitHub Action** (`action.yml`) with pull-request comment, job summary and code scanning.
 - **Docker image**, built by the release workflow.
+- **Assembled names** are worked out in Python, JavaScript, Java, C#, Go and C: joined, reversed,
+  Base64, XOR, helper functions, reflection, renamed imports, macros. Nothing is run.
+- **Home-made cryptography**, recognised by published constants and by shape.
+- **Compiled files:** ELF, PE and Mach-O programs, Go, .NET, Java archives and `.pyc`.
+- **Keystores** (JKS, PKCS#12, PKCS#7), JSON web keys, and keys pasted into source.
+- **More formats:** HAProxy, OpenVPN, WireGuard, Kerberos, BIND, Postfix, MySQL, Redis, Caddy,
+  several settings on one line, inline YAML.
+- **Full `.gitignore` support**, nested files and negation included.
 - **Infrastructure scanning**: SSH, nginx, Apache, IPsec, Kubernetes, Terraform, CloudFormation,
   Dockerfiles, CI files, shell commands, `java.security`.
 - **Keys and certificates**: key size, curve and expiry; DER files, signing requests, DH
@@ -40,6 +63,8 @@ Scores and priorities change, so compare old and new CBOMs with care.
 
 ### Fixed
 
+- `SHA384` written without a dash could be labelled as SHA-3.
+- Two curves, sizes or digests on one line were merged into one finding.
 - The Python detector recursed endlessly on arithmetic other than `+`, so many ordinary files were
   skipped.
 - Commented-out code was reported in the pattern-based languages.
@@ -50,19 +75,19 @@ Scores and priorities change, so compare old and new CBOMs with care.
 
 ### Accuracy
 
-On CBOM-Benchmark's scored set, 309 of 410 cases (75.4%), up from about 186 (45%), with no false
-alarms on its clean files, by our own scorer. See [accuracy notes](docs/ACCURACY_NOTES.md). CI now
-guards both numbers.
+On CBOM-Benchmark's scored set, 390 of 410 cases (95.1%), up from 193 (47.1%) in v0.4, with no false
+alarms on its clean files, by our own scorer. See [accuracy notes](docs/ACCURACY_NOTES.md) for what
+that does and does not mean. CI guards both numbers.
 
 ## v0.4.0 — 2026-08-01 (product packaging: src-layout, docs site, release pipeline)
 
 Turns the project into an installable, documented software product. No detector or
 scoring behavior changed; all 169 functional tests pass unchanged.
 
-- **src/ layout** — the package moved to `src/lattice/` (the standard packaging layout that
+- **src/ layout** — the package moved to `src/pqsift/` (the standard packaging layout that
   prevents accidental imports from the working directory during tests). `pyproject`, CI, and
-  Bandit paths updated; import name stays `lattice`.
-- **`python -m lattice`** entry point (in addition to the `lattice` console script).
+  Bandit paths updated; import name stays `pqsift`.
+- **`python -m pqsift`** entry point (in addition to the `pqsift` console script).
 - **Structured logging** — a `logging` logger per module and a `--verbose/-v` flag that emits
   diagnostics to stderr; silent by default via a `NullHandler` (deterministic output preserved).
 - **Docs site** — a MkDocs Material site (`mkdocs.yml`, `docs/index.md`, `docs/reference.md`)
@@ -93,19 +118,19 @@ scoring behavior changed; all 169 functional tests pass unchanged.
   is now 9 languages + config + dependencies.
 - **Kotlin coverage made real**: added a Kotlin fixture and test proving the
   Java/JCA detector (which already claimed `.kt/.kts/.scala`) works on Kotlin.
-- **`lattice diff` machine-readable output**: `--format {text,json}` and `--out
+- **`pqsift diff` machine-readable output**: `--format {text,json}` and `--out
   FILE` so CI/dashboards can consume drift the way they consume the CBOM/SARIF.
-- **Scan defaults in `lattice.toml`**: an optional `[scan]` table
+- **Scan defaults in `pqsift.toml`**: an optional `[scan]` table
   (`exclude`, `languages`, `fail_on`, `max_file_bytes`) so teams stop re-passing
   the same flags. CLI flags override the file; the file overrides built-ins.
 - **Two new policy packs**: CNSA 1.0 (pre-quantum suite; caveats that it is
   *not* quantum-safe) and an illustrative FIPS-140 approved-algorithm pack.
   Policy family scope is now per-`Policy` (FIPS-140 also governs MACs).
-- **Integrations**: a `.pre-commit-hooks.yaml` (id `lattice-scan`) plus example
+- **Integrations**: a `.pre-commit-hooks.yaml` (id `pqsift-scan`) plus example
   `docs/examples/.pre-commit-config.yaml` and `docs/examples/github-actions-sarif.yml`.
 - **Fixes** (from the gap audit): corrected placeholder repo URLs in
-  `pyproject.toml` and the SARIF `informationUri`; added `lattice/__main__.py`
-  so `python -m lattice` works; relocated diagram SVGs to `docs/images/`;
+  `pyproject.toml` and the SARIF `informationUri`; added `pqsift/__main__.py`
+  so `python -m pqsift` works; relocated diagram SVGs to `docs/images/`;
   reconciled test-count drift; honest `docs/GAPS.md` added.
 - 171 tests (169 pass, 2 Windows-skipped); ruff + mypy + bandit clean.
 
@@ -114,7 +139,7 @@ scoring behavior changed; all 169 functional tests pass unchanged.
 - **Symlinks are no longer followed.** A file symlink planted in a scanned tree could
   previously be read (and redacted fragments quoted) even if it pointed outside the scan
   root; such files are now skipped with a warning. Directory symlinks were already excluded.
-- **`lattice diff` hardened against hostile CBOMs.** The loader now totalizes over
+- **`pqsift diff` hardened against hostile CBOMs.** The loader now totalizes over
   malformed-but-valid JSON (non-list `components`, non-dict entries, wrong-typed `evidence`)
   instead of raising, so a crafted file can't crash the drift gate.
 - **Quadratic line-counting removed.** Whole-document regex detectors use a new O(log n)
@@ -138,10 +163,10 @@ scoring behavior changed; all 169 functional tests pass unchanged.
   know of among open-source tools.
 - **C#/.NET detector**: `System.Security.Cryptography` factories, AEAD types,
   `Rfc2898DeriveBytes`, file-level `CipherMode` binding, BouncyCastle.NET awareness.
-- **Accepted risks** (`lattice.toml`): suppress findings with a mandatory reason and
+- **Accepted risks** (`pqsift.toml`): suppress findings with a mandatory reason and
   optional expiry. Accepted findings stay in all reports, are excluded from the score and
   gates, and surface as standard SARIF `suppressions`.
-- **`lattice diff`**: compare two CBOMs and report cryptographic drift;
+- **`pqsift diff`**: compare two CBOMs and report cryptographic drift;
   `--fail-on-new P0` blocks PRs that introduce weak crypto without failing on
   pre-existing findings.
 - **Policy packs**: `--policy cnsa2` evaluates findings against the CNSA 2.0 algorithm

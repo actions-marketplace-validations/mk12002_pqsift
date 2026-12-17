@@ -16,9 +16,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from lattice.core.models import CryptoAsset, Family, Finding
-from lattice.core.severity import weak_parameters
-from lattice.rules.algorithms import lookup
+from pqsift.core.models import CryptoAsset, Family, Finding
+from pqsift.core.severity import weak_parameters
+from pqsift.rules.algorithms import lookup
 
 #: default families a policy judges (effective family, i.e. usage context wins)
 _DEFAULT_POLICY_FAMILIES = frozenset(
@@ -80,7 +80,7 @@ class Policy:
         violations: list[PolicyViolation] = []
         for finding in findings:
             if finding.accepted_reason is not None:
-                continue  # consciously accepted risks are gated by lattice.toml
+                continue  # consciously accepted risks are gated by pqsift.toml
             problem = self.judge(finding)
             if problem:
                 asset = finding.asset

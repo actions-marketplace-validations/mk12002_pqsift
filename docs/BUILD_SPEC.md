@@ -1,4 +1,7 @@
-# LATTICE — One-Shot Build Specification
+# pqsift — One-Shot Build Specification
+
+> Historical planning document, written before the first version. The project was then called
+> Lattice. For how things work today, see the [reference](reference.md).
 
 *Paste this entire document into Fable 5 as a single build task. It is written to be executed end-to-end in one sustained agentic run: read it fully, plan once, then build the whole tool. Do not ask for confirmation between components — build the complete system, then report.*
 
@@ -6,7 +9,7 @@
 
 ## MISSION
 
-Build **Lattice**, a production-quality, open-source **crypto-agility and post-quantum-readiness scanner**. Lattice statically analyzes a target codebase, produces a complete **Cryptographic Bill of Materials (CBOM)**, grades every cryptographic usage for quantum vulnerability and classical weakness, and emits a prioritized migration roadmap toward the NIST post-quantum standards.
+Build **pqsift**, a production-quality, open-source **crypto-agility and post-quantum-readiness scanner**. pqsift statically analyzes a target codebase, produces a complete **Cryptographic Bill of Materials (CBOM)**, grades every cryptographic usage for quantum vulnerability and classical weakness, and emits a prioritized migration roadmap toward the NIST post-quantum standards.
 
 The deliverable is a working command-line tool with a clean plugin architecture, a real detection rule set, three output emitters (CBOM JSON, HTML report, SARIF), a test suite with fixtures, CI configuration, and complete documentation. It must run on any machine with the target runtime installed and require no network access to operate.
 
@@ -16,7 +19,7 @@ The deliverable is a working command-line tool with a clean plugin architecture,
 
 1. **No fabricated security data.** Do not invent CVE numbers, CVSS scores, vendor advisories, or statistics. Detection rules encode *cryptographic facts* (e.g., "RSA is broken by Shor's algorithm", "MD5 is collision-broken") which are legitimate. Anything requiring a citation you cannot ground must be omitted, not invented. Where a rule's rationale references a standard, reference it by name only (e.g., "NIST FIPS 203"), never with fabricated section numbers.
 2. **Detection over guessing.** Every finding must trace to a concrete matched pattern in a real file at a real line. No heuristic "this project probably uses crypto" findings. If it isn't matched, it isn't reported.
-3. **Defensive tool only.** Lattice identifies and helps remediate weak cryptography. It must never generate exploit code, never attempt to break cryptography, and never exfiltrate scanned source. It reads files locally and writes reports locally. Nothing else.
+3. **Defensive tool only.** pqsift identifies and helps remediate weak cryptography. It must never generate exploit code, never attempt to break cryptography, and never exfiltrate scanned source. It reads files locally and writes reports locally. Nothing else.
 4. **No false confidence.** Every finding carries a `confidence` field (high/medium/low). Regex-based matches in dynamic languages are inherently uncertain — mark them honestly. An HTML report that overstates certainty is a defect.
 5. **Deterministic.** Same input → identical output (stable ordering, no timestamps inside the CBOM body except a single top-level `generatedAt`). This makes output diffable in CI.
 
@@ -24,7 +27,7 @@ The deliverable is a working command-line tool with a clean plugin architecture,
 
 ## TARGET LANGUAGE & STACK
 
-Build Lattice in **Python 3.11+** (broad reach, excellent for static analysis, trivial for others to install and extend). Use only well-established libraries; keep the dependency list minimal. Package it properly (`pyproject.toml`, console entry point `lattice`). No heavyweight frameworks.
+Build pqsift in **Python 3.11+** (broad reach, excellent for static analysis, trivial for others to install and extend). Use only well-established libraries; keep the dependency list minimal. Package it properly (`pyproject.toml`, console entry point `pqsift`). No heavyweight frameworks.
 
 ---
 
@@ -33,7 +36,7 @@ Build Lattice in **Python 3.11+** (broad reach, excellent for static analysis, t
 Enforce a clean separation so the tool is extensible without touching the core. Design deep modules with narrow interfaces.
 
 ```
-lattice/
+pqsift/
   core/
     models.py          # Finding, CryptoAsset, CBOM dataclasses; the shared spine
     severity.py        # Quantum-vulnerability + classical-weakness scoring model
@@ -112,7 +115,7 @@ Combined **migration priority** = deterministic function of the above → P0/P1/
 
 1. **CBOM JSON** (`--format cbom`): follow the **CycloneDX** structure with a `components` array of `cryptographic-asset` type entries, each carrying algorithm properties, and a `vulnerabilities`/`assessment` section for quantum & classical status. Deterministic ordering. This is the machine-readable compliance artifact.
 2. **HTML report** (`--format html`): a single self-contained file (inline CSS, no external fetches, no CDN). Executive summary at top: total assets, count by priority, the headline HNDL exposure, and a "readiness score" (0–100, transparently computed and explained). Then a prioritized table, then per-language breakdown, then the full findings list with file:line and remediation guidance ("replace RSA-2048 key exchange with ML-KEM per FIPS 203"). Design it to be readable by a CISO, not just an engineer. No fabricated benchmark numbers anywhere.
-3. **SARIF 2.1.0** (`--format sarif`): each finding as a result with rule id, level, location (physical: file + region), and message. This lets Lattice run in CI and surface findings in code-scanning UIs.
+3. **SARIF 2.1.0** (`--format sarif`): each finding as a result with rule id, level, location (physical: file + region), and message. This lets pqsift run in CI and surface findings in code-scanning UIs.
 
 CLI supports `--format all` and an `--fail-on <priority>` gate (exit non-zero if findings at/above the threshold exist) so teams can block merges.
 
@@ -121,14 +124,14 @@ CLI supports `--format all` and an `--fail-on <priority>` gate (exit non-zero if
 ## CLI CONTRACT
 
 ```
-lattice scan <path> [--format cbom|html|sarif|all] [--out DIR]
+pqsift scan <path> [--format cbom|html|sarif|all] [--out DIR]
                     [--fail-on P0|P1|P2|P3] [--exclude GLOB]...
                     [--languages py,java,js,go,c] [--quiet]
-lattice rules list          # print the algorithm knowledge base as a table
-lattice version
+pqsift rules list          # print the algorithm knowledge base as a table
+pqsift version
 ```
 
-Sensible defaults: scan current dir, emit HTML to `./lattice-report/`, respect `.gitignore`, cap individual file size, skip binaries and vendored dependency trees by default.
+Sensible defaults: scan current dir, emit HTML to `./pqsift-report/`, respect `.gitignore`, cap individual file size, skip binaries and vendored dependency trees by default.
 
 ---
 
@@ -160,7 +163,7 @@ Sensible defaults: scan current dir, emit HTML to `./lattice-report/`, respect `
 5. Remaining detectors, each with a fixture test.
 6. The three emitters, each with a determinism test.
 7. `core/walker.py`, `core/engine.py`, `cli.py` — wire it together.
-8. CI config (GitHub Actions: install, lint, test, run Lattice on its own fixtures).
+8. CI config (GitHub Actions: install, lint, test, run pqsift on its own fixtures).
 9. README + docs.
 10. Final self-check against the acceptance criteria below; report results honestly, including anything not fully met.
 
@@ -168,7 +171,7 @@ Sensible defaults: scan current dir, emit HTML to `./lattice-report/`, respect `
 
 ## ACCEPTANCE CRITERIA (verify before declaring done)
 
-- [ ] `pip install -e .` then `lattice scan tests/fixtures` runs clean and produces all three output formats.
+- [ ] `pip install -e .` then `pqsift scan tests/fixtures` runs clean and produces all three output formats.
 - [ ] Every fixture's known crypto is detected with correct quantum/classical classification and honest confidence.
 - [ ] CBOM output is valid CycloneDX-style JSON and deterministic across runs.
 - [ ] HTML report renders standalone (open with no network) and is CISO-readable.

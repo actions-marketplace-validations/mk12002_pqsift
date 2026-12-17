@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from lattice.core.models import ClassicalStatus, QuantumStatus
-from lattice.rules.algorithms import ALGORITHMS, SYNONYMS, lookup
+from pqsift.core.models import ClassicalStatus, QuantumStatus
+from pqsift.rules.algorithms import ALGORITHMS, SYNONYMS, lookup
 
 
 def test_every_canonical_name_resolves():

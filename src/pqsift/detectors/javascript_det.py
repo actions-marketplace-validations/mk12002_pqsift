@@ -3,7 +3,8 @@
 Calls are read with balanced arguments, so option objects may span lines, and
 names are resolved through constants, object entries and wrapper functions in
 the same file. MEDIUM confidence: JavaScript is too dynamic for certainty.
-Algorithm names built at runtime stay invisible (documented limitation).
+Names assembled from constants are folded (``source_fold``); names that only
+exist at run time stay invisible (documented limitation).
 """
 
 from __future__ import annotations
@@ -11,18 +12,30 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from pathlib import PurePath
+from typing import NamedTuple
 
-from lattice.core.models import Confidence, CryptoAsset, Family
-from lattice.detectors.base import Detector, Reporter, rsa_usage
-from lattice.detectors.source import Source
-from lattice.rules.names import Parsed, canonical_curve, parse
+from pqsift.core.models import Confidence, CryptoAsset, Family
+from pqsift.detectors.base import Detector, Reporter, rsa_usage
+from pqsift.detectors.source import Source
+from pqsift.rules.names import Parsed, canonical_curve, parse
 
-_NODE_CALL = re.compile(
-    r"(?<![\w$])(createHash|createHmac|createCipheriv|createDecipheriv|createCipher|createDecipher"
+_NODE_FUNCTIONS = (
+    r"(createHash|createHmac|createCipheriv|createDecipheriv|createCipher|createDecipher"
     r"|createSign|createVerify|createECDH|getDiffieHellman|createDiffieHellmanGroup"
     r"|createDiffieHellman|generateKeyPairSync|generateKeyPair|generateKeySync|generateKey"
-    r"|pbkdf2Sync|pbkdf2|scryptSync|scrypt|hkdfSync|hkdf)\s*\("
+    r"|pbkdf2Sync|pbkdf2|scryptSync|scrypt|hkdfSync|hkdf)"
 )
+#: also ``crypto["createHash"](`` and the ``(0, crypto.createHash)(`` that bundlers emit
+_NODE_CALL = re.compile(rf"(?<![\w$]){_NODE_FUNCTIONS}(?:[\"']\s*\])?\s*\)?\s*\(")
+#: ``{createHash: h}``, ``{createHash as h}`` and ``h = crypto.createHash``
+_RENAMED = re.compile(
+    rf"(?<![\w$.]){_NODE_FUNCTIONS}\s*(?::|\bas\b)\s*([A-Za-z_$][\w$]*)\s*[,}}]"
+    rf"|(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*[\w$.()\"']*?\.\s*{_NODE_FUNCTIONS}(?:\.bind\([^()]*\))?"
+    r"\s*(?=[;,\n)])"
+)
+_COMPUTED = re.compile(r"(?<![\w$])[\w$]+\s*\[([^\[\]\n]{3,200})\]\s*\(")
+_NODE_NAME = re.compile(_NODE_FUNCTIONS)
+_MAX_RENAMED = 40
 _SUBTLE = re.compile(
     r"\bsubtle\s*\.\s*(encrypt|decrypt|sign|verify|generateKey|deriveKey|deriveBits|digest"
     r"|importKey|wrapKey|unwrapKey|encapsulateKey|encapsulateBits|decapsulateKey|decapsulateBits)"
@@ -98,6 +111,12 @@ _WEBCRYPTO = {
 }
 
 
+class _Call(NamedTuple):
+    function: str
+    start: int
+    args: list[str]
+
+
 class JavaScriptDetector(Detector):
     """Detector for JavaScript and TypeScript sources."""
 
@@ -108,10 +127,10 @@ class JavaScriptDetector(Detector):
         return path.suffix in (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts")
 
     def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
-        src = Source(content, shared=self.shared)
+        src = Source(content, shared=self.shared, characters=False)
         out = Reporter(path, src.raw_lines, self.name)
-        for m in _NODE_CALL.finditer(src.code):
-            self._node_call(src, out, m)
+        for call in self._node_calls(src):
+            self._node_call(src, out, call)
         for m in _SUBTLE.finditer(src.code):
             self._subtle(src, out, m)
         self._tokens(src, out)
@@ -120,16 +139,36 @@ class JavaScriptDetector(Detector):
 
     # -- node:crypto --------------------------------------------------------
 
-    def _node_call(self, src: Source, out: Reporter, m: re.Match[str]) -> None:
-        function = m.group(1)
-        line = src.line_of(m.start())
-        args = src.arguments(m.end() - 1)
+    @staticmethod
+    def _node_calls(src: Source) -> Iterable[_Call]:
+        """Calls of node:crypto functions, by name, by new name or by computed name."""
+        for m in _NODE_CALL.finditer(src.code):
+            yield _Call(m.group(1), m.start(), src.arguments(m.end() - 1))
+        if "crypto" not in src.code:
+            return
+        renamed: dict[str, str] = {}
+        for m in _RENAMED.finditer(src.code):
+            new_name = m.group(2) or m.group(3)
+            if not _NODE_NAME.fullmatch(new_name) and len(renamed) < _MAX_RENAMED:
+                renamed[new_name] = m.group(1) or m.group(4)
+        if renamed:
+            names = "|".join(map(re.escape, sorted(renamed, key=len, reverse=True)))
+            for m in re.finditer(rf"(?<![\w$.])({names})\s*\(", src.tokens):
+                yield _Call(renamed[m.group(1)], m.start(), src.arguments(m.end() - 1))
+        for m in _COMPUTED.finditer(src.code):
+            for name in src.strings(m.group(1), m.start()):
+                if _NODE_NAME.fullmatch(name) and name not in m.group(1):
+                    yield _Call(name, m.start(), src.arguments(m.end() - 1))
+
+    def _node_call(self, src: Source, out: Reporter, m: _Call) -> None:
+        function, start, args = m
+        line = src.line_of(start)
         if function.startswith("scrypt"):
             out.add(line, "SCRYPT", family=Family.KDF)
             return
         if function.startswith("pbkdf2"):
             digest = None
-            for name in src.strings(args[4], m.start()) if len(args) > 4 else []:
+            for name in src.strings(args[4], start) if len(args) > 4 else []:
                 for parsed in parse(name):
                     digest = parsed.parameter_set or parsed.algorithm
             out.add(line, "PBKDF2", family=Family.KDF, digest=digest)
@@ -137,10 +176,10 @@ class JavaScriptDetector(Detector):
         if not args:
             return
         if function == "createDiffieHellman":
-            bits = src.integer(args[0], m.start())
+            bits = src.integer(args[0], start)
             out.add(line, "DH", family=Family.KEY_EXCHANGE, key_size=bits)
             return
-        names = src.strings(args[0], m.start())
+        names = src.strings(args[0], start)
         confidence = Confidence.LOW if len(names) > 1 else None
         for name in names:
             for parsed in parse(name):
@@ -150,13 +189,13 @@ class JavaScriptDetector(Detector):
         self,
         src: Source,
         out: Reporter,
-        m: re.Match[str],
+        m: _Call,
         parsed: Parsed,
         args: list[str],
         confidence: Confidence | None,
     ) -> None:
-        function = m.group(1)
-        line = src.line_of(m.start())
+        function, start, _ = m
+        line = src.line_of(start)
         digest = parsed.parameter_set or parsed.algorithm
         if function == "createHmac":
             if parsed.family == Family.HASH:
@@ -179,12 +218,12 @@ class JavaScriptDetector(Detector):
             )
         elif function.startswith("generateKey"):
             options = " ".join(args[1:])
-            size = self._option(src, _MODULUS, options, m.start())
+            size = self._option(src, _MODULUS, options, start)
             family, note = parsed.family, ""
             if parsed.algorithm == "RSA" and family is None:
                 family, note = rsa_usage(src.code)
             if parsed.algorithm == "AES":
-                size = self._option(src, _LENGTH, options, m.start())
+                size = self._option(src, _LENGTH, options, start)
                 if size in (128, 192, 256):
                     parsed = Parsed(f"AES-{size}")
             out.add(
@@ -192,7 +231,7 @@ class JavaScriptDetector(Detector):
                 parsed,
                 family=family,
                 key_size=size,
-                curve=self._curve(src, options, m.start()),
+                curve=self._curve(src, options, start),
                 note=note,
                 confidence=confidence,
             )

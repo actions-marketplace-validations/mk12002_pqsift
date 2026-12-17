@@ -3,11 +3,11 @@
   <circle cx="22" cy="20" r="6" fill="#f38ba8"/>
   <circle cx="44" cy="20" r="6" fill="#f9e2af"/>
   <circle cx="66" cy="20" r="6" fill="#a6e3a1"/>
-  <text xml:space="preserve" x="20" y="66" fill="#cdd6f4">$ lattice scan . --format all --fail-on P0</text>
-  <text xml:space="preserve" x="20" y="90" fill="#a6adc8">wrote lattice-report/cbom.json</text>
-  <text xml:space="preserve" x="20" y="114" fill="#a6adc8">wrote lattice-report/report.html</text>
-  <text xml:space="preserve" x="20" y="138" fill="#a6adc8">wrote lattice-report/findings.sarif</text>
-  <text xml:space="preserve" x="20" y="162" fill="#a6adc8">wrote lattice-report/summary.md</text>
+  <text xml:space="preserve" x="20" y="66" fill="#cdd6f4">$ pqsift scan . --format all --fail-on P0</text>
+  <text xml:space="preserve" x="20" y="90" fill="#a6adc8">wrote pqsift-report/cbom.json</text>
+  <text xml:space="preserve" x="20" y="114" fill="#a6adc8">wrote pqsift-report/report.html</text>
+  <text xml:space="preserve" x="20" y="138" fill="#a6adc8">wrote pqsift-report/findings.sarif</text>
+  <text xml:space="preserve" x="20" y="162" fill="#a6adc8">wrote pqsift-report/summary.md</text>
   <text xml:space="preserve" x="20" y="186" fill="#a6adc8">scanned 6 files (0 skipped): 19 findings</text>
   <text xml:space="preserve" x="20" y="210" fill="#a6adc8">priorities: P0=6  P1=2  P2=1  P3=0  none=10</text>
   <text xml:space="preserve" x="20" y="234" fill="#f9e2af">readiness score: 61/100</text>

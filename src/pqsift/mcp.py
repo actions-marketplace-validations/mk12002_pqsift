@@ -1,4 +1,4 @@
-"""MCP server: lets AI assistants scan a project through Lattice.
+"""MCP server: lets AI assistants scan a project through pqsift.
 
 Speaks the Model Context Protocol over stdio (newline-delimited JSON-RPC 2.0)
 using only the standard library. Read-only, no network, and every path is
@@ -14,17 +14,17 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import IO, Any
 
-from lattice import __version__
-from lattice.core.deadlines import MANDATES, due_text, key_establishment
-from lattice.core.engine import scan
-from lattice.core.models import CBOM, Priority
-from lattice.core.plan import render_markdown
-from lattice.core.policy import POLICIES
-from lattice.core.severity import readiness_score
-from lattice.detectors.registry import all_detectors
-from lattice.rules.algorithms import lookup
-from lattice.rules.guidance import replacement_for
-from lattice.rules.names import parse
+from pqsift import __version__
+from pqsift.core.deadlines import MANDATES, due_text, key_establishment
+from pqsift.core.engine import scan
+from pqsift.core.models import CBOM, Priority
+from pqsift.core.plan import render_markdown
+from pqsift.core.policy import POLICIES
+from pqsift.core.severity import readiness_score
+from pqsift.detectors.registry import all_detectors
+from pqsift.rules.algorithms import lookup
+from pqsift.rules.guidance import replacement_for
+from pqsift.rules.names import parse
 
 _PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 _MAX_FINDINGS = 200
@@ -69,7 +69,7 @@ _TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "explain_algorithm",
-        "description": "What Lattice knows about an algorithm or TLS cipher suite: quantum and "
+        "description": "What pqsift knows about an algorithm or TLS cipher suite: quantum and "
         "classical status, and what to replace it with.",
         "inputSchema": {
             "type": "object",
@@ -127,7 +127,7 @@ class Server:
                     if asked in _PROTOCOL_VERSIONS
                     else _PROTOCOL_VERSIONS[0],
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "lattice", "version": __version__},
+                    "serverInfo": {"name": "pqsift", "version": __version__},
                 },
             )
         if method == "ping":

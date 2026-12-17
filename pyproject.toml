@@ -3,13 +3,13 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "lattice-scanner"
+name = "pqsift"
 version = "0.5.0"
 description = "Crypto-agility and post-quantum-readiness scanner: builds a CBOM, grades quantum/classical risk, and emits a migration roadmap."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
-authors = [{ name = "Lattice contributors" }]
+authors = [{ name = "pqsift contributors" }]
 keywords = ["cryptography", "post-quantum", "cbom", "pqc", "ml-kem", "security", "static-analysis", "sbom"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -46,18 +46,18 @@ docs = [
 ]
 
 [project.scripts]
-lattice = "lattice.cli:main"
+pqsift = "pqsift.cli:main"
 
 [project.urls]
-Documentation = "https://mk12002.github.io/Lattice/"
-Changelog = "https://github.com/mk12002/Lattice/blob/main/CHANGELOG.md"
-Homepage = "https://github.com/mk12002/Lattice"
-Repository = "https://github.com/mk12002/Lattice"
-Issues = "https://github.com/mk12002/Lattice/issues"
+Documentation = "https://mk12002.github.io/pqsift/"
+Changelog = "https://github.com/mk12002/pqsift/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/mk12002/pqsift"
+Repository = "https://github.com/mk12002/pqsift"
+Issues = "https://github.com/mk12002/pqsift/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["lattice*"]
+include = ["pqsift*"]
 
 [tool.ruff]
 line-length = 100
@@ -69,7 +69,7 @@ ignore = ["E501"]
 
 [tool.bandit]
 # B105 (hardcoded_password_string) fires on algorithm-name string literals
-# like "DES" that this crypto-analysis tool compares constantly. Lattice
+# like "DES" that this crypto-analysis tool compares constantly. pqsift
 # handles no credentials, tokens, or passwords anywhere (no network, no auth),
 # so B105 can have no true positive here. Skipped project-wide, by design.
 skips = ["B105"]
@@ -86,4 +86,4 @@ testpaths = ["tests"]
 addopts = "-q"
 
 [tool.coverage.run]
-source = ["lattice"]
+source = ["pqsift"]

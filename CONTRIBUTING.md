@@ -1,4 +1,4 @@
-# Contributing to Lattice
+# Contributing to pqsift
 
 The two intended extension seams are **detectors** (new languages/artifact types) and the
 **knowledge base** (new algorithms). Everything else — scoring, models, emitters — should
@@ -11,20 +11,20 @@ pip install -e ".[dev]"
 pytest            # everything must be green before and after your change
 ruff check .
 ruff format --check .
-mypy src/lattice
+mypy src/pqsift
 ```
 
 ## Adding a language detector
 
-1. **Create `src/lattice/detectors/<lang>_det.py`** implementing the ABC in
-   [`src/lattice/detectors/base.py`](src/lattice/detectors/base.py):
+1. **Create `src/pqsift/detectors/<lang>_det.py`** implementing the ABC in
+   [`src/pqsift/detectors/base.py`](src/pqsift/detectors/base.py):
 
    ```python
    from collections.abc import Iterable
    from pathlib import PurePath
 
-   from lattice.core.models import Confidence, CryptoAsset
-   from lattice.detectors.base import Detector, Reporter
+   from pqsift.core.models import Confidence, CryptoAsset
+   from pqsift.detectors.base import Detector, Reporter
 
    class RubyDetector(Detector):
        name = "ruby"
@@ -41,9 +41,9 @@ mypy src/lattice
    Contract (enforced by review):
    - Yield an asset **only** for a concretely matched pattern at a real line. No "this file
      probably uses crypto" findings.
-   - Resolve raw names through `lattice.rules.names.parse()`, which also returns size, mode and
+   - Resolve raw names through `pqsift.rules.names.parse()`, which also returns size, mode and
      curve; pass the canonical name into the asset. Blank out comments first with
-     `lattice.detectors.source`. Unknown names: don't guess — skip, or inventory with an honest note.
+     `pqsift.detectors.source`. Unknown names: don't guess — skip, or inventory with an honest note.
    - Set `confidence` honestly: parsed/AST match → `HIGH`; regex on a string literal →
      `MEDIUM`; bare token scan → `LOW`.
    - Never raise on malformed input — degrade (see `regex_fallback_scan`) or yield nothing.
@@ -53,7 +53,7 @@ mypy src/lattice
      signature usage, which changes its HNDL scoring). Leave it `None` to use the
      knowledge-base default.
 
-2. **Register it** in `src/lattice/detectors/registry.py` (`LANGUAGE_MAP`).
+2. **Register it** in `src/pqsift/detectors/registry.py` (`LANGUAGE_MAP`).
 
 3. **Add a fixture** under `tests/fixtures/<lang>/` containing at minimum: one classically
    broken usage, one quantum-vulnerable usage, one safe usage — each with a `KNOWN:` comment
@@ -67,7 +67,7 @@ mypy src/lattice
 
 ## Adding an algorithm to the knowledge base
 
-1. Add the entry in `src/lattice/rules/algorithms.py` with `family`, `quantum_status`,
+1. Add the entry in `src/pqsift/rules/algorithms.py` with `family`, `quantum_status`,
    `classical_status`, `pqc_replacement`, and factual `notes`. Ground every claim in
    well-established cryptography; reference standards by name only (e.g. "NIST FIPS 203"),
    never with section numbers you haven't verified. **No CVE numbers, no CVSS scores, no
@@ -77,6 +77,17 @@ mypy src/lattice
    spot-check in `tests/test_algorithms.py` if the synonyms are non-obvious.
 4. Consistency rules (already tested): quantum-safe + classically-secure entries must have no
    `pqc_replacement`; anything broken/deprecated/quantum-broken must name its replacement.
+
+## Other places to extend
+
+| To recognise | Edit |
+|---|---|
+| a cipher written out by hand | `WORDS` and `TABLES` in `detectors/primitives_det.py`; compiled files use the same tables |
+| a text operation that hides a name | `python_fold.py` or `source_fold.py`: pure functions only, always bounded |
+| a compiled format | `detectors/binary_det.py`; parse defensively and add the format to the fuzz test in `tests/test_binary.py` |
+| a configuration key | `detectors/infra_det.py`, with one line in `tests/test_formats.py` and one harmless look-alike |
+
+Compiled test samples live in `tests/compiled/` next to their source.
 
 ## Checking accuracy
 
@@ -88,11 +99,11 @@ python benchmarks/score_cbom_benchmark.py ../CBOM-Benchmark --misses
 ```
 
 `--misses` lists calibration cases only. Please do not tune against the scored set: its value is
-that we have not looked. CI fails if recall drops below 75% or a false alarm appears.
+that we have not looked. CI fails if recall drops below 94% or a false alarm appears.
 
 ## Deadlines and other facts with a date
 
-Dates live in `src/lattice/core/deadlines.py`. Change one only after reading the primary source,
+Dates live in `src/pqsift/core/deadlines.py`. Change one only after reading the primary source,
 and name that source in the docstring. News articles are not enough.
 
 ## Adding a fixture edge case

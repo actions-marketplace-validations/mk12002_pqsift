@@ -13,10 +13,10 @@ import re
 from collections.abc import Iterable
 from pathlib import PurePath
 
-from lattice.core.models import Confidence, CryptoAsset, Family
-from lattice.detectors.base import Detector, Reporter, rsa_usage
-from lattice.detectors.source import Source
-from lattice.rules.names import Parsed, canonical_curve, parse
+from pqsift.core.models import Confidence, CryptoAsset, Family
+from pqsift.detectors.base import Detector, Reporter, rsa_usage
+from pqsift.detectors.source import Source
+from pqsift.rules.names import Parsed, canonical_curve, parse
 
 #: JCA factory -> the usage family that call site pins (None: the name decides)
 _FACTORIES: dict[str, Family | None] = {
@@ -34,6 +34,10 @@ _FACTORIES: dict[str, Family | None] = {
     "SSLContext": Family.PROTOCOL,
 }
 _GET_INSTANCE = re.compile(r"\b(" + "|".join(_FACTORIES) + r")\s*\.\s*getInstance\s*\(")
+#: ``MessageDigest::getInstance``, and calls made through java.lang.reflect
+_METHOD_REFERENCE = re.compile(r"\b(" + "|".join(_FACTORIES) + r")\s*::\s*getInstance\b")
+_FOR_NAME = re.compile(r"\b(?:forName|loadClass)\s*\(")
+_INVOKE = re.compile(r"\.\s*(?:invoke|invokeExact|invokeWithArguments)\s*\(")
 _BOUNCYCASTLE_IMPORT = re.compile(r"^\s*import\s+org\.bouncycastle\.", re.MULTILINE)
 _BC_CLASS = re.compile(
     r"\b(?:new\s+)?(RSA|AES|DES|DESede|RC4|RC2|Blowfish|IDEA|CAST5|SEED|SM4|Camellia|ChaCha20Poly1305"
@@ -74,6 +78,7 @@ class JavaDetector(Detector):
         src = Source(content, shared=self.shared)
         out = Reporter(path, src.raw_lines, self.name)
         self._factories(src, out)
+        self._indirect(src, out)
         self._libraries(src, out)
         self._tls(src, out)
 
@@ -149,6 +154,41 @@ class JavaDetector(Detector):
                 note="; ".join(notes),
                 confidence=Confidence.LOW if ambiguous else None,
             )
+
+    @staticmethod
+    def _indirect(src: Source, out: Reporter) -> None:
+        """Factories reached through a method reference or through reflection."""
+        for m in _METHOD_REFERENCE.finditer(src.tokens):
+            variable = src.assigned_to(m.start())
+            names = []
+            if variable:
+                use = re.compile(rf"\b{re.escape(variable)}\s*\.\s*\w+\s*\(")
+                for called in use.finditer(src.tokens, m.end()):
+                    args = src.arguments(called.end() - 1)
+                    names += src.strings(args[0], called.start()) if args else []
+            else:  # run(MessageDigest::getInstance, "MD5")
+                following = re.compile(r"\s*,\s*([^,()]+)").match(src.code, m.end())
+                names = src.strings(following.group(1), m.start()) if following else []
+            for name in dict.fromkeys(names):
+                for parsed in parse(name):
+                    note = f"through a reference to {m.group(1)}.getInstance"
+                    family = _FACTORIES[m.group(1)] or parsed.family
+                    out.add(src.line_of(m.start()), parsed, family=family, note=note)
+        loaded = [
+            name
+            for m in _FOR_NAME.finditer(src.code)
+            for args in [src.arguments(m.end() - 1)]
+            for name in (src.strings(args[0], m.start()) if args else [])
+            if name.startswith(("java.security.", "javax.crypto.", "javax.net.ssl."))
+        ]
+        if not loaded:
+            return
+        for m in _INVOKE.finditer(src.code):
+            args = src.arguments(m.end() - 1)
+            for name in src.strings(args[-1], m.start()) if args else []:
+                for parsed in parse(name):
+                    note = f"through reflection on {loaded[0]}"
+                    out.add(src.line_of(m.start()), parsed, note=note)
 
     def _parameters(self, src: Source, offset: int) -> tuple[int | None, str | None]:
         """Key size and curve from the generator's ``initialize``/``init`` call."""

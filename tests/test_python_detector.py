@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path, PurePosixPath
 
-from lattice.core.engine import scan
-from lattice.core.models import Confidence, Priority
-from lattice.detectors.python_det import PythonDetector
-from lattice.emitters import cbom_emitter
+from pqsift.core.engine import scan
+from pqsift.core.models import Confidence, Priority
+from pqsift.detectors.python_det import PythonDetector
+from pqsift.emitters import cbom_emitter
 
 FIXTURES = Path(__file__).parent / "fixtures" / "python"
 
@@ -97,8 +97,8 @@ def test_cbom_emitter_valid_and_deterministic():
     rsa = next(c for c in doc["components"] if c["name"] == "RSA")
     assert rsa["evidence"]["occurrences"][0]["location"].endswith("quantum_vulnerable.py")
     props = {p["name"]: p["value"] for p in rsa["properties"]}
-    assert props["lattice:priority"] == "P0"
-    assert props["lattice:hndl"] == "true"
+    assert props["pqsift:priority"] == "P0"
+    assert props["pqsift:hndl"] == "true"
     # byte-identical modulo the single timestamp
     normalized_a = out_a.replace(cbom_a.generated_at, "T")
     normalized_b = out_b.replace(cbom_b.generated_at, "T")

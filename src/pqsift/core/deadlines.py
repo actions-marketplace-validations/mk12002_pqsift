@@ -21,7 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from lattice.core.models import (
+from pqsift.core.models import (
     CBOM,
     ClassicalStatus,
     Family,
@@ -29,7 +29,7 @@ from lattice.core.models import (
     Priority,
     QuantumStatus,
 )
-from lattice.rules.algorithms import lookup
+from pqsift.rules.algorithms import lookup
 
 _END_2030 = date(2030, 12, 31)
 _END_2031 = date(2031, 12, 31)

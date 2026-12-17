@@ -15,10 +15,10 @@ import tempfile
 from dataclasses import replace
 from pathlib import Path
 
-from lattice.cli import main as lattice
-from lattice.core.engine import scan
-from lattice.detectors.registry import all_detectors
-from lattice.emitters import html_emitter
+from pqsift.cli import main as pqsift
+from pqsift.core.engine import scan
+from pqsift.detectors.registry import all_detectors
+from pqsift.emitters import html_emitter
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -83,7 +83,7 @@ def terminal_svg(lines: list[str], code: int) -> str:
     def escape(text: str) -> str:
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-    body = [("$ lattice scan . --format all --fail-on P0", "#cdd6f4")]
+    body = [("$ pqsift scan . --format all --fail-on P0", "#cdd6f4")]
     for line in lines:
         loud = line.startswith(("fail-on gate", "readiness", "post-quantum"))
         color = "#f38ba8" if line.startswith("fail-on gate") else "#f9e2af" if loud else "#a6adc8"
@@ -120,7 +120,7 @@ def main() -> int:
         os.chdir(project)
         try:
             with contextlib.redirect_stdout(captured), contextlib.redirect_stderr(captured):
-                code = lattice(["scan", ".", "--format", "all", "--fail-on", "P0"])
+                code = pqsift(["scan", ".", "--format", "all", "--fail-on", "P0"])
         finally:
             os.chdir(here)
         lines = captured.getvalue().replace("\\", "/").splitlines()

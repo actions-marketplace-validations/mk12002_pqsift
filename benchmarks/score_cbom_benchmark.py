@@ -1,11 +1,12 @@
-"""Score Lattice against the public CBOM-Benchmark corpus.
+"""Score pqsift against the public CBOM-Benchmark corpus.
 
     git clone https://github.com/Quantum-Core-Institute-Inc/CBOM-Benchmark
     python benchmarks/score_cbom_benchmark.py path/to/CBOM-Benchmark
 
 This is an *approximation* of the benchmark's own scorer: an expected finding
-counts as detected when Lattice reports the same algorithm family in the same
-file. Only the corpus and its answer key are read; none of its code is run.
+counts as detected when pqsift reports the same algorithm family in the same
+file, or in one of the files the answer key lists as equally right
+(``alt_files``; METHODOLOGY.md, section 2). Only the corpus and its answer key are read; none of its code is run.
 
 Two sets exist. ``calibration`` is for tuning, and ``--misses`` works on it.
 ``scored`` is the headline set: tuning on it would make the number
@@ -22,11 +23,11 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from lattice.core.engine import scan
-from lattice.core.models import CBOM, CryptoAsset
-from lattice.detectors.registry import all_detectors
+from pqsift.core.engine import scan
+from pqsift.core.models import CBOM, CryptoAsset
+from pqsift.detectors.registry import all_detectors
 
-#: answer-key family -> Lattice algorithm names that satisfy it
+#: answer-key family -> pqsift algorithm names that satisfy it
 _EQUIVALENT = {
     "EC": {"ECDSA", "ECDH", "ECIES"},
     "X25519": {"ECDH"},
@@ -73,7 +74,18 @@ def _parameters_agree(expected: dict[str, object], asset: CryptoAsset) -> bool:
     return True
 
 
-def score(corpus: Path, cbom: CBOM, key: dict, which: str, show_misses: bool) -> float:
+def _alternatives(benchmark: Path) -> dict[str, list[str]]:
+    """Finding id -> other files where reporting it is equally right."""
+    truth = json.loads((benchmark / "expected" / "ground_truth.json").read_text(encoding="utf-8"))
+    return {
+        str(item["id"]): [alt["file"] for alt in item.get("alt_files") or []]
+        for item in truth["findings"]
+    }
+
+
+def score(
+    cbom: CBOM, key: dict, alternatives: dict[str, list[str]], which: str, show_misses: bool
+) -> float:
     found: dict[str, list[CryptoAsset]] = defaultdict(list)
     for f in cbom.findings:
         found["corpus/" + f.asset.file_path].append(f.asset)
@@ -85,7 +97,8 @@ def score(corpus: Path, cbom: CBOM, key: dict, which: str, show_misses: bool) ->
     for case in cases:
         group = case["lang"]
         total[group] += 1
-        candidates = [a for a in found[case["file"]] if matches(case["family"], a)]
+        files = [case["file"], *alternatives.get(str(case["id"]), [])]
+        candidates = [a for file in files for a in found[file] if matches(case["family"], a)]
         if not candidates:
             misses.append(case)
             continue
@@ -121,8 +134,9 @@ def main() -> int:
     elapsed = time.perf_counter() - started
     print(f"{cbom.stats.files_scanned} files, {len(cbom.findings)} findings, {elapsed:.1f} s")
 
-    score(args.benchmark, cbom, key, "calibration", args.misses)
-    recall = score(args.benchmark, cbom, key, "scored", args.misses)
+    alternatives = _alternatives(args.benchmark)
+    score(cbom, key, alternatives, "calibration", args.misses)
+    recall = score(cbom, key, alternatives, "scored", args.misses)
 
     alarms = [
         f.asset

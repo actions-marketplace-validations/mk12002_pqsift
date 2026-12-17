@@ -1,24 +1,25 @@
-"""Lattice command-line interface.
+"""pqsift command-line interface.
 
 Contract:
-    lattice scan <path> [--format cbom|html|sarif|md|all] [--out DIR]
+    pqsift [scan] <path> [--format cbom|html|sarif|md|all] [--out DIR]
                         [--fail-on P0|P1|P2|P3] [--baseline CBOM]
                         [--policy cnsa2|cnsa1|fips140|pqc-kex]
                         [--mandate nist|us-federal] [--as-of YYYY-MM-DD]
-                        [--exclude GLOB]... [--include-build-output]
+                        [--exclude GLOB]... [--skip-build-output]
                         [--languages py,java,...] [--quiet] [--verbose]
-    lattice plan <path> [--mandate nist|us-federal] [--format md|json] [--out FILE]
-    lattice diff <baseline.json> <current.json> [--fail-on-new P0|P1|P2|P3]
+    pqsift plan <path> [--mandate nist|us-federal] [--format md|json] [--out FILE]
+    pqsift diff <baseline.json> <current.json> [--fail-on-new P0|P1|P2|P3]
                         [--format text|json] [--out FILE]
-    lattice trend <cbom.json>...
-    lattice mcp [--root DIR]
-    lattice rules list
-    lattice version
+    pqsift trend <cbom.json>...
+    pqsift mcp [--root DIR]
+    pqsift rules list
+    pqsift version
 
 Exit codes: 0 = success; 1 = a gate was met (--fail-on, --policy, --mandate,
 --fail-on-new); 2 = usage error. A malformed input file never crashes a scan:
-it is skipped with a warning in the scan summary. Findings accepted in
-lattice.toml never trip a gate.
+it is skipped with a warning in the scan summary. ``pqsift .`` is short for
+``pqsift scan .``. Findings accepted in
+pqsift.toml never trip a gate.
 """
 
 from __future__ import annotations
@@ -29,8 +30,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from lattice import __version__
-from lattice.core.models import CBOM
+from pqsift import __version__
+from pqsift.core.models import CBOM
 
 _FORMATS = ("cbom", "html", "sarif", "md", "all")
 _OUTPUT_FILES = {
@@ -44,14 +45,14 @@ _OUTPUT_FILES = {
 def _configure_logging(verbose: bool) -> None:
     """Enable diagnostic logging to stderr under --verbose.
 
-    Without --verbose, Lattice's NullHandler (set in ``lattice/__init__.py``)
+    Without --verbose, pqsift's NullHandler (set in ``pqsift/__init__.py``)
     keeps logging silent, so normal output stays clean and deterministic.
     """
     if not verbose:
         return
     handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(logging.Formatter("lattice %(levelname)s [%(name)s] %(message)s"))
-    root = logging.getLogger("lattice")
+    handler.setFormatter(logging.Formatter("pqsift %(levelname)s [%(name)s] %(message)s"))
+    root = logging.getLogger("pqsift")
     root.handlers = [handler]
     root.setLevel(logging.DEBUG)
 
@@ -65,9 +66,11 @@ def _iso_date(text: str) -> date:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="lattice",
+        prog="pqsift",
         description="Crypto-agility and post-quantum-readiness scanner.",
+        epilog="'pqsift PATH' is short for 'pqsift scan PATH'.",
     )
+    parser.add_argument("--version", action="version", version=f"pqsift {__version__}")
     sub = parser.add_subparsers(dest="command")
 
     scan_parser = sub.add_parser("scan", help="scan a path and emit reports")
@@ -79,7 +82,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="output format (default: html)",
     )
     scan_parser.add_argument(
-        "--out", default="lattice-report", metavar="DIR", help="output directory"
+        "--out", default="pqsift-report", metavar="DIR", help="output directory"
     )
     scan_parser.add_argument(
         "--fail-on",
@@ -128,16 +131,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="earlier cbom.json: --fail-on then counts only findings that are new since it",
     )
     scan_parser.add_argument(
-        "--include-build-output",
+        "--skip-build-output",
         action="store_true",
-        help="also scan dist, build and target folders",
+        help="do not scan dist, build and target folders",
     )
     scan_parser.add_argument(
         "--max-file-bytes",
         type=int,
         default=None,
         metavar="N",
-        help="per-file size cap in bytes (default: 1000000; overrides lattice.toml [scan])",
+        help="per-file size cap in bytes (default: 1000000; overrides pqsift.toml [scan])",
     )
     scan_parser.add_argument("--quiet", action="store_true", help="suppress progress output")
     scan_parser.add_argument(
@@ -178,7 +181,7 @@ def build_parser() -> argparse.ArgumentParser:
     trend_parser = sub.add_parser("trend", help="show progress across stored CBOM files")
     trend_parser.add_argument("cboms", nargs="+", metavar="cbom.json")
 
-    mcp_parser = sub.add_parser("mcp", help="serve Lattice to AI assistants over MCP (stdio)")
+    mcp_parser = sub.add_parser("mcp", help="serve pqsift to AI assistants over MCP (stdio)")
     mcp_parser.add_argument(
         "--root", default=".", metavar="DIR", help="only this directory can be scanned"
     )
@@ -187,17 +190,33 @@ def build_parser() -> argparse.ArgumentParser:
     rules_sub = rules_parser.add_subparsers(dest="rules_command")
     rules_sub.add_parser("list", help="print the algorithm knowledge base as a table")
 
-    sub.add_parser("version", help="print the Lattice version")
+    sub.add_parser("version", help="print the pqsift version")
     return parser
 
 
+_COMMANDS = frozenset({"scan", "diff", "plan", "trend", "mcp", "rules", "version"})
+
+
+def _with_default_command(argv: list[str]) -> list[str]:
+    """``pqsift .`` and ``pqsift --fail-on P0 src`` mean ``pqsift scan ...``.
+
+    A word that is neither a command nor an existing path is left alone, so a
+    mistyped command is still reported as one.
+    """
+    if not argv or argv[0] in _COMMANDS or argv[0] in ("-h", "--help", "--version"):
+        return argv
+    if argv[0].startswith("-") or Path(argv[0]).exists():
+        return ["scan", *argv]
+    return argv
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Entry point for the ``lattice`` console script."""
+    """Entry point for the ``pqsift`` console script."""
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(_with_default_command(sys.argv[1:] if argv is None else argv))
 
     if args.command == "version":
-        print(f"lattice {__version__}")
+        print(f"pqsift {__version__}")
         return 0
     if args.command == "rules":
         if args.rules_command == "list":
@@ -214,7 +233,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "trend":
         return _run_trend(args)
     if args.command == "mcp":
-        from lattice.mcp import run
+        from pqsift.mcp import run
 
         run(Path(args.root))
         return 0
@@ -223,10 +242,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _run_plan(args: argparse.Namespace) -> int:
-    from lattice.core.config import load_scan_config
-    from lattice.core.engine import DEFAULT_MAX_FILE_BYTES, scan
-    from lattice.core.plan import render_json, render_markdown
-    from lattice.detectors.registry import detectors_for
+    from pqsift.core.config import load_scan_config
+    from pqsift.core.engine import DEFAULT_MAX_FILE_BYTES, scan
+    from pqsift.core.plan import render_json, render_markdown
+    from pqsift.detectors.registry import detectors_for
 
     target = Path(args.path)
     if not target.exists():
@@ -247,8 +266,8 @@ def _run_plan(args: argparse.Namespace) -> int:
 
 
 def _run_trend(args: argparse.Namespace) -> int:
-    from lattice.core.diff import CbomLoadError
-    from lattice.core.trend import load_point, render
+    from pqsift.core.diff import CbomLoadError
+    from pqsift.core.trend import load_point, render
 
     try:
         points = [load_point(Path(p)) for p in args.cboms]
@@ -270,8 +289,8 @@ def _write_or_print(text: str, out: str | None) -> None:
 
 
 def _run_diff(args: argparse.Namespace) -> int:
-    from lattice.core.diff import CbomLoadError, diff, render_json, render_text
-    from lattice.core.models import Priority
+    from pqsift.core.diff import CbomLoadError, diff, render_json, render_text
+    from pqsift.core.models import Priority
 
     try:
         result = diff(Path(args.baseline), Path(args.current))
@@ -291,13 +310,13 @@ def _run_diff(args: argparse.Namespace) -> int:
 
 
 def _run_scan(args: argparse.Namespace) -> int:
-    from lattice.core.config import load_scan_config
-    from lattice.core.deadlines import MANDATES, overdue
-    from lattice.core.diff import CbomLoadError, diff_scan
-    from lattice.core.engine import DEFAULT_MAX_FILE_BYTES, scan
-    from lattice.core.models import Priority
-    from lattice.detectors.registry import detectors_for
-    from lattice.emitters import cbom_emitter, html_emitter, markdown_emitter, sarif_emitter
+    from pqsift.core.config import load_scan_config
+    from pqsift.core.deadlines import MANDATES, overdue
+    from pqsift.core.diff import CbomLoadError, diff_scan
+    from pqsift.core.engine import DEFAULT_MAX_FILE_BYTES, scan
+    from pqsift.core.models import Priority
+    from pqsift.detectors.registry import detectors_for
+    from pqsift.emitters import cbom_emitter, html_emitter, markdown_emitter, sarif_emitter
 
     _configure_logging(getattr(args, "verbose", False))
 
@@ -309,7 +328,7 @@ def _run_scan(args: argparse.Namespace) -> int:
         print("error: --max-file-bytes must be a positive integer", file=sys.stderr)
         return 2
 
-    # lattice.toml [scan] defaults: CLI flags win, then the file, then built-ins.
+    # pqsift.toml [scan] defaults: CLI flags win, then the file, then built-ins.
     config_root = target if target.is_dir() else target.parent
     scan_config, config_warnings = load_scan_config(config_root)
 
@@ -339,7 +358,7 @@ def _run_scan(args: argparse.Namespace) -> int:
         detectors,
         exclude=exclude,
         max_bytes=max_bytes,
-        include_build_output=args.include_build_output,
+        include_build_output=not args.skip_build_output,
     )
     cbom.stats.warnings.extend(config_warnings)
     if args.mandate:
@@ -375,7 +394,7 @@ def _run_scan(args: argparse.Namespace) -> int:
 
     exit_code = 0
     if args.policy:
-        from lattice.core.policy import POLICIES
+        from pqsift.core.policy import POLICIES
 
         policy = POLICIES[args.policy]
         violations = policy.evaluate(cbom.sorted_findings())
@@ -426,9 +445,9 @@ def _run_scan(args: argparse.Namespace) -> int:
 
 
 def _print_summary(cbom: CBOM) -> None:
-    from lattice.core.deadlines import key_establishment
-    from lattice.core.models import Priority
-    from lattice.core.severity import readiness_score
+    from pqsift.core.deadlines import key_establishment
+    from pqsift.core.models import Priority
+    from pqsift.core.severity import readiness_score
 
     counts = cbom.priority_counts()
     summary = "  ".join(
@@ -458,7 +477,7 @@ def _print_summary(cbom: CBOM) -> None:
 
 
 def _print_rules() -> None:
-    from lattice.rules.algorithms import ALGORITHMS
+    from pqsift.rules.algorithms import ALGORITHMS
 
     headers = ("Algorithm", "Family", "Quantum", "Classical", "PQC replacement")
     rows = [

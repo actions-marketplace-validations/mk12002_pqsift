@@ -18,21 +18,21 @@ import re
 from collections.abc import Iterable
 from pathlib import PurePath
 
-from lattice.core.models import CryptoAsset, Family
-from lattice.detectors.base import MAX_LINE, Detector, Reporter, tame
-from lattice.rules.names import Parsed, parse, suite_name
+from pqsift.core.models import CryptoAsset, Family
+from pqsift.detectors.base import MAX_LINE, Detector, Reporter, tame
+from pqsift.rules.names import Parsed, parse, suite_name
 
 _EXTENSIONS = frozenset(
     {
         ".yaml", ".yml", ".json", ".tf", ".tfvars", ".hcl", ".toml", ".properties", ".env",
         ".conf", ".cnf", ".cfg", ".ini", ".config", ".xml", ".sh", ".bash", ".zsh", ".mk",
-        ".caddyfile", ".policy", ".security",
+        ".caddyfile", ".policy", ".security", ".cf", ".ovpn", ".repo", ".service", ".nix", ".bicep",
     }
 )  # fmt: skip
 _NAMES = frozenset(
     {
         "dockerfile", "containerfile", "makefile", "jenkinsfile", "caddyfile", "sshd_config",
-        "ssh_config", "java.security", ".env",
+        "ssh_config", "java.security", ".env", "krb5.conf",
     }
 )  # fmt: skip
 #: generated files: full of hashes, none of them a cryptographic choice
@@ -40,7 +40,7 @@ _SKIPPED = frozenset(
     {
         "package-lock.json", "npm-shrinkwrap.json", "composer.lock", "pipfile.lock",
         "pnpm-lock.yaml",
-        "lattice.toml", "packages.lock.json", "cbom.json", "package.json",
+        "pqsift.toml", "packages.lock.json", "cbom.json", "package.json",
     }
 )  # fmt: skip
 
@@ -50,7 +50,7 @@ _SETTING = re.compile(
 )
 _XML_SETTING = re.compile(
     r"<(?P<key>[\w.:-]+)[^>]*>(?P<value>[^<]+)</|"
-    r"\b(?P<key2>[\w.-]*(?:[Aa]lgorithm|[Cc]iphers?|[Pp]rotocols?))\s*=\s*\"(?P<value2>[^\"]+)\""
+    r"\b(?P<key2>[\w.-]*(?:[Aa]lgorithm(?:Type)?|[Cc]iphers?|[Pp]rotocols?|validation|decryption))\s*=\s*\"(?P<value2>[^\"]+)\""
 )
 #: key names that configure cryptography; matched on separators-removed lowercase
 _CRYPTO_KEY = re.compile(
@@ -61,12 +61,31 @@ _CRYPTO_KEY = re.compile(
     r"|encryptionalgorithm|sslprotocols?|tlsprotocols?|enabledprotocols?|protocols|minprotocol"
     r"|maxprotocol|mintlsversion|tlsminversion|minimumtlsversion|minimumprotocolversion"
     r"|tlsversion|sslpolicy|minversion|tlsminimumprotocolversion|tlsminimumversion|ike|esp|ah"
-    r"|proposals|keyexchange|curvepreferences|ecdsacurve|defaultmd|defaultalgorithm|disabledalgorithms|signaturekeyalgorithms)$"
+    r"|proposals|keyexchange|curvepreferences|ecdsacurve|defaultmd|defaultalgorithm|disabledalgorithms"
+    r"|signaturekeyalgorithms|minprotocolversion|maxprotocolversion|tlsversionmin|tlsversionmax|sslminver"
+    r"|sslmaxver|cipherlist|enctypes?|passwordencryption|encryptionmode|encryption|decryption|validation"
+    r"|hashalgorithmtype|dataciphers|tlscipher|tlsgroups|dhparambits|keyalgo|keyspecs?|keyusagespec)$"
+)
+#: keys that often hold an algorithm name, but also much else: the whole value
+#: has to be one, not just a word in it
+_LOOSE_KEY = re.compile(
+    r"(?:signature|signer|scheme|parameterset|paramset|tree|ots|fallback|primary|secondary|primitive"
+    r"|crypto|group|kem|sig|suite|auth|prf|integrity|transform|jwsalg|padding|keyexchangemethod)$"
 )
 _DISABLING_KEY = re.compile(r"disabled|excluded?|denied|denylist|forbid|blocked", re.I)
 _SIZE_KEY = re.compile(
     r"(?:rsabits|keysize|keybits|keylength|modulus|modulusbits|bits|size|defaultbits)$"
 )
+#: wrappers whose argument is itself a setting: ``SSLOpenSSLConfCmd Curves P-256``
+_WRAPPER = re.compile(r"^\s*(?:SSLOpenSSLConfCmd|ssl_conf_command)\s+", re.I)
+#: option words inside a longer directive: ``bind :443 ssl ssl-min-ver TLSv1.0 curves P-384``
+_INLINE = re.compile(
+    r"(?<![\w.-])(ssl-min-ver|ssl-max-ver|ciphersuites|ciphers|curves|ecdhe|algorithm|alg|key_spec"
+    r"|KeySpec)\s+[\"']?([\w:+.@/-]+)"
+)
+_DH_SIZE = re.compile(r"(?:default-dh-param|dh-param-size|dhparam-bits)\s+[\"']?(\d{3,5})\b")
+_STATEMENTS = re.compile(r"(\"[^\"]*\"|'[^']*')|([;{}])")
+_WIREGUARD = re.compile(r"^\s*\[(?:Interface|WireGuardPeer|WireGuard)\]\s*$", re.I)
 _SPLIT = re.compile(r"[\s,:;\"'\[\](){}|]+")
 #: SBOM and CBOM documents describe other software, with a checksum per file
 _BILL_OF_MATERIALS = re.compile(r"\"(?:bomFormat|spdxVersion)\"\s*:")
@@ -122,6 +141,7 @@ class InfraDetector(Detector):
         out = Reporter(path, lines, self.name)
         code = [self._strip_comment(path, line) for line in lines]
         self._settings(code, out)
+        self._wireguard(code, out)
         for number, line in enumerate(code, start=1):
             self._commands(number, self._joined(code, number), line, out)
             for m in _AWS_POLICY.finditer(line):
@@ -163,6 +183,18 @@ class InfraDetector(Detector):
                     self._value(number, listing[0], item.group(1), lines, out)
                     continue
                 listing = None
+            statements = self._statements(line)
+            if statements != [line]:
+                for statement in statements:
+                    inner = _SETTING.match(statement)
+                    if inner and inner.group("value"):
+                        key, value = inner.group("key"), inner.group("value")
+                        near = [*statements, line]
+                        self._value(number, key, value, near, out, near.index(statement) + 1)
+                    self._inline(number, statement, out)
+                continue
+            line = _WRAPPER.sub("", line)
+            self._inline(number, line, out)
             setting = _SETTING.match(line)
             if not setting:
                 continue
@@ -174,10 +206,60 @@ class InfraDetector(Detector):
                 listing = (key, indent)
             self._value(number, key, value, lines, out)
 
-    def _value(self, number: int, key: str, value: str, lines: list[str], out: Reporter) -> None:
+    @staticmethod
+    def _statements(line: str) -> list[str]:
+        """``a { b = 1; c: 2 }`` as separate settings; one item if there is nothing to split."""
+        if not re.search(r";\s*\S|\{\s*\S|\S\s*\}", line):
+            return [line]
+        marked = _STATEMENTS.sub(lambda m: m.group(1) or "\n", line)
+        parts: list[str] = []
+        for part in marked.split("\n"):
+            # inline YAML or JSON: {algorithm: ECDSA, size: 384}
+            pairs = re.split(r",\s*(?=[\"']?[\w.-]+[\"']?\s*:)", part)
+            parts.extend(p.strip() for p in pairs if p.strip())
+        return parts or [line]
+
+    def _inline(self, number: int, line: str, out: Reporter) -> None:
+        for m in _INLINE.finditer(line):
+            if m.start() and line[: m.start()].strip():
+                self._value(number, m.group(1), m.group(2), [line], out, 1)
+        size = _DH_SIZE.search(line)
+        if size:
+            out.add(number, "DH", family=Family.KEY_EXCHANGE, key_size=int(size.group(1)))
+
+    @staticmethod
+    def _wireguard(lines: list[str], out: Reporter) -> None:
+        """WireGuard has fixed algorithms; its configuration only names the keys."""
+        for number, line in enumerate(lines, start=1):
+            if _WIREGUARD.match(line) and any(
+                re.match(r"\s*(?:Private|Public)Key", text) for text in lines[number : number + 12]
+            ):
+                note = "WireGuard uses this algorithm by design"
+                out.add(number, "ECDH", family=Family.KEY_EXCHANGE, curve="X25519", note=note)
+                out.add(number, "CHACHA20", key_size=256, note=note)
+                return
+
+    def _value(
+        self,
+        number: int,
+        key: str,
+        value: str,
+        lines: list[str],
+        out: Reporter,
+        position: int | None = None,
+    ) -> None:
+        """Report the algorithms in one setting; ``position`` is its place in ``lines``."""
         compact = re.sub(r"[^a-z0-9]", "", key.rsplit("/", 1)[-1].lower())
-        if not _CRYPTO_KEY.search(compact) or _DISABLING_KEY.search(key):
+        if _DISABLING_KEY.search(key):
             return
+        if compact == "defaultbits" and value.strip("\"' ").isdigit():
+            out.add(number, "RSA", key_size=int(value.strip("\"' ")), note=f"configured by '{key}'")
+            return
+        position = position or number
+        if not _CRYPTO_KEY.search(compact):
+            whole = [v for v in re.split(r"[\s,;\"'\[\]]+", value) if v]
+            if not _LOOSE_KEY.search(compact) or not whole or not all(map(parse, whole)):
+                return
         value = _CHECKSUM.sub(" ", value)
         key_exchange = bool(_KEY_EXCHANGE_KEYS.search(compact))
         for token in _SPLIT.split(value):
@@ -188,12 +270,12 @@ class InfraDetector(Detector):
                     parsed = Parsed("ECDH", Family.KEY_EXCHANGE, curve=parsed.curve)
                 size = None
                 if parsed.algorithm in ("RSA", "DSA", "DH", "AES") and not parsed.key_size:
-                    size = self._nearby_size(lines, number)
+                    size = self._nearby_size(lines, position)
                 if parsed.algorithm == "AES" and size in (128, 192, 256):
                     parsed = Parsed(f"AES-{size}", mode=parsed.mode)
                 curve = None
                 if parsed.algorithm == "ECDSA" and not parsed.curve:
-                    curve = self._nearby_curve(lines, number)
+                    curve = self._nearby_curve(lines, position)
                 out.add(number, parsed, key_size=size, curve=curve, note=f"configured by '{key}'")
 
     @staticmethod
@@ -205,6 +287,12 @@ class InfraDetector(Detector):
         version = _CLOUD_TLS.match(token)
         if version:
             return [Parsed(f"TLS-1.{version.group(2)}", Family.PROTOCOL)]
+        if "@" in token:
+            token = re.sub(r"@SECLEVEL=\d$", "", token)
+        if "+" in token:  # OpenSSL signature algorithms: RSA+SHA256
+            return parse(token.replace("+", "-"))
+        if key.endswith("validation") and parse(token) == parse("sha1"):
+            return [Parsed("HMAC", Family.MAC, digest="SHA-1")]  # ASP.NET machineKey
         if "tls" in key and "version" in key and re.fullmatch(r"1\.[0-3]", token):
             return [Parsed(f"TLS-{token}", Family.PROTOCOL)]
         ipsec = re.fullmatch(r"(?i)(aes\d+|3des|aes\d+gcm\d+|chacha20poly1305)(?:-\w+)+!?", token)

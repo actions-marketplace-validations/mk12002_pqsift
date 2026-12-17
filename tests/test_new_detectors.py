@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
 
-from lattice.core.engine import make_finding
-from lattice.core.models import Confidence, Priority
-from lattice.detectors.csharp_det import CSharpDetector
-from lattice.detectors.rust_det import RustDetector
+from pqsift.core.engine import make_finding
+from pqsift.core.models import Confidence, Priority
+from pqsift.detectors.csharp_det import CSharpDetector
+from pqsift.detectors.rust_det import RustDetector
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

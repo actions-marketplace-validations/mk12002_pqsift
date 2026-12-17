@@ -7,16 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from lattice.cli import main
+from pqsift.cli import main
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def test_version(capsys):
-    from lattice import __version__
+    from pqsift import __version__
 
     assert main(["version"]) == 0
-    assert f"lattice {__version__}" in capsys.readouterr().out
+    assert f"pqsift {__version__}" in capsys.readouterr().out
 
 
 def test_scan_all_formats(tmp_path, capsys):

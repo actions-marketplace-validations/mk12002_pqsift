@@ -6,15 +6,15 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from lattice.core.engine import make_finding, scan
-from lattice.core.models import Confidence, Family, Priority
-from lattice.detectors.c_cpp_det import CCppDetector
-from lattice.detectors.config_det import ConfigDetector
-from lattice.detectors.dependency_det import DependencyDetector
-from lattice.detectors.go_det import GoDetector
-from lattice.detectors.java_det import JavaDetector
-from lattice.detectors.javascript_det import JavaScriptDetector
-from lattice.detectors.registry import all_detectors
+from pqsift.core.engine import make_finding, scan
+from pqsift.core.models import Confidence, Family, Priority
+from pqsift.detectors.c_cpp_det import CCppDetector
+from pqsift.detectors.config_det import ConfigDetector
+from pqsift.detectors.dependency_det import DependencyDetector
+from pqsift.detectors.go_det import GoDetector
+from pqsift.detectors.java_det import JavaDetector
+from pqsift.detectors.javascript_det import JavaScriptDetector
+from pqsift.detectors.registry import all_detectors
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -146,8 +146,7 @@ def test_config_ssh_public_key():
 
 def test_config_keystore_binary_presence_only():
     detector = ConfigDetector()
-    assert detector.accepts_binary is True
-    assets = list(detector.detect(PurePosixPath("secrets/legacy.p12"), ""))
+    assets = list(detector.detect_binary(PurePosixPath("secrets/legacy.p12"), b"\x00\x01"))
     assert len(assets) == 1
     assert assets[0].material == "keystore"
     assert make_finding(assets[0]).assessment.priority == Priority.NONE

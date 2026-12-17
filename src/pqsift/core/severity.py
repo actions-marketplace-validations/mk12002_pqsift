@@ -22,7 +22,8 @@ retroactive value. It cannot see what data a given call actually protects.
 
 from __future__ import annotations
 
-from lattice.core.models import (
+from pqsift.core.models import (
+    KEY_PROTECTION,
     Assessment,
     ClassicalStatus,
     CryptoAsset,
@@ -31,8 +32,8 @@ from lattice.core.models import (
     Priority,
     QuantumStatus,
 )
-from lattice.rules.algorithms import AlgorithmInfo
-from lattice.rules.names import CURVE_BITS
+from pqsift.rules.algorithms import AlgorithmInfo
+from pqsift.rules.names import CURVE_BITS
 
 #: Families whose captured traffic/ciphertext retains value to a future
 #: quantum-equipped adversary (harvest-now-decrypt-later).
@@ -93,6 +94,8 @@ def classical_risk(asset: CryptoAsset, info: AlgorithmInfo) -> ClassicalStatus:
         mode = asset.mode.upper()
         if mode == "ECB":
             return ClassicalStatus.BROKEN_USAGE
+        if asset.material == KEY_PROTECTION:
+            return info.classical_status  # standard key-file encryption: no oracle to ask
         if mode == "CBC" and info.classical_status == ClassicalStatus.SECURE:
             return ClassicalStatus.WEAK_USAGE
     if weak_parameters(asset):
@@ -192,7 +195,7 @@ def assess(asset: CryptoAsset, info: AlgorithmInfo) -> Assessment:
 
 
 def unknown_assessment(asset: CryptoAsset, reason: str) -> Assessment:
-    """Assessment for assets Lattice inventories without judging.
+    """Assessment for assets pqsift inventories without judging.
 
     Used for crypto libraries named in dependency manifests and unparseable
     key material: they belong in the CBOM, but inventing a risk grade for
@@ -214,7 +217,7 @@ def readiness_score(findings: list[Finding]) -> int:
     Formula: ``100 * (1 - sum(weight(priority)) / count(findings))`` with
     weights P0=1.0, P1=0.6, P2=0.3, P3=0.1, compliant=0. An empty scan (no
     crypto found) scores 100 — there is nothing to migrate. Findings marked
-    accepted in lattice.toml are excluded entirely (they are consciously
+    accepted in pqsift.toml are excluded entirely (they are consciously
     owned risks, and the acceptance reason is visible in every report). The
     formula is printed alongside the score in every report; it measures the
     severity-weighted share of findings, not real-world breach likelihood.

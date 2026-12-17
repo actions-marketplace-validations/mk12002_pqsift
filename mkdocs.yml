@@ -1,14 +1,14 @@
-site_name: Lattice
+site_name: pqsift
 site_description: Crypto-agility and post-quantum-readiness scanner (CBOM)
-site_url: https://mk12002.github.io/Lattice/
-repo_url: https://github.com/mk12002/Lattice
-repo_name: mk12002/Lattice
+site_url: https://mk12002.github.io/pqsift/
+repo_url: https://github.com/mk12002/pqsift
+repo_name: mk12002/pqsift
 docs_dir: docs
 
 # Internal planning docs live in docs/ but are not part of the published site.
 exclude_docs: |
-  LATTICE_BUILD_SPEC.md
-  LATTICE_EXECUTION_PLAN.md
+  BUILD_SPEC.md
+  EXECUTION_PLAN.md
   VISION.md
 
 theme:

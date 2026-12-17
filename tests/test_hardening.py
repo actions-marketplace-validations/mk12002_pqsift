@@ -9,18 +9,18 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from lattice.core.engine import scan
-from lattice.core.severity import readiness_score
-from lattice.core.walker import Walker
-from lattice.detectors.base import redact
-from lattice.detectors.config_det import (
+from pqsift.core.engine import scan
+from pqsift.core.severity import readiness_score
+from pqsift.core.walker import Walker
+from pqsift.detectors.base import redact
+from pqsift.detectors.config_det import (
     ConfigDetector,
     _certificate_signature_oid,
     _decode_oid,
     _read_tlv,
     _spki_algorithm_oid,
 )
-from lattice.detectors.registry import all_detectors
+from pqsift.detectors.registry import all_detectors
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

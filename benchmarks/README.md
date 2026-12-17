@@ -5,7 +5,7 @@ Two scripts, standard library only. Results and how to read them are in the
 
 ## Accuracy: `score_cbom_benchmark.py`
 
-Compares Lattice with a public corpus of known answers.
+Compares pqsift with a public corpus of known answers.
 
 ```bash
 pip install -e .
@@ -21,7 +21,8 @@ python benchmarks/score_cbom_benchmark.py ../CBOM-Benchmark
 | `--max-false-alarms N` | exit 1 if clean files produce more than N findings |
 
 Only the corpus data is read. None of its code is run. A case counts as detected when the right
-algorithm family is reported in the right file. This is our rule, not the publisher's.
+algorithm family is reported in the right file, or in a file the answer key lists as equally right
+(`alt_files`). This is our rule, not the publisher's.
 
 ## Real projects: `run.py`
 

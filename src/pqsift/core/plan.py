@@ -11,9 +11,9 @@ import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from lattice.core.deadlines import MANDATES, due_text, key_establishment
-from lattice.core.models import CBOM, Finding
-from lattice.rules.guidance import STEPS, example_for, replacement_for, step_for
+from pqsift.core.deadlines import MANDATES, due_text, key_establishment
+from pqsift.core.models import CBOM, Finding
+from pqsift.rules.guidance import STEPS, example_for, replacement_for, step_for
 
 
 @dataclass
@@ -87,7 +87,7 @@ def render_markdown(cbom: CBOM, max_locations: int = 10) -> str:
         lines.append(f"Post-quantum key establishment today: {kex.percent_ready}%.")
     plan = build_plan(cbom)
     if not plan:
-        lines += ["", "Nothing to migrate in the code Lattice could analyze."]
+        lines += ["", "Nothing to migrate in the code pqsift could analyze."]
     for number, step in enumerate(plan, start=1):
         lines += ["", f"## {number}. {step.title} ({step.count})", "", step.why, ""]
         for item in step.items:

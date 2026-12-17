@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from lattice.core.models import (
+from pqsift.core.models import (
     ClassicalStatus,
     Confidence,
     CryptoAsset,
@@ -13,8 +13,8 @@ from lattice.core.models import (
     Priority,
     QuantumStatus,
 )
-from lattice.core.severity import assess, readiness_score, unknown_assessment
-from lattice.rules.algorithms import lookup
+from pqsift.core.severity import assess, readiness_score, unknown_assessment
+from pqsift.rules.algorithms import lookup
 
 
 def _asset(algorithm: str, mode: str | None = None, usage: Family | None = None) -> CryptoAsset:

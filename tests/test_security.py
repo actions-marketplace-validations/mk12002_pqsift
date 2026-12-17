@@ -1,7 +1,7 @@
 """Security regression tests.
 
 Each test pins a specific hardening decision so it can't silently regress.
-Lattice's threat model is "scan a possibly-hostile repository and never
+pqsift's threat model is "scan a possibly-hostile repository and never
 leak, crash, or hang", so these exercise the untrusted-input surfaces:
 symlinks planted in a scanned tree, malformed CBOMs handed to ``diff``,
 pathological files aimed at the detectors, and the CLI's own argument
@@ -17,12 +17,12 @@ from pathlib import PurePosixPath
 
 import pytest
 
-from lattice.cli import main
-from lattice.core.diff import CbomLoadError, diff
-from lattice.core.engine import scan
-from lattice.detectors.base import LineIndex
-from lattice.detectors.java_det import JavaDetector
-from lattice.detectors.registry import all_detectors
+from pqsift.cli import main
+from pqsift.core.diff import CbomLoadError, diff
+from pqsift.core.engine import scan
+from pqsift.detectors.base import LineIndex
+from pqsift.detectors.java_det import JavaDetector
+from pqsift.detectors.registry import all_detectors
 
 # -- symlink handling: a hostile repo must not exfiltrate outside files -------------
 
@@ -61,8 +61,8 @@ def test_symlinked_file_is_not_followed(tmp_path):
         '{"bomFormat": "CycloneDX", "components": [{"properties": "nope"}]}',
         '{"bomFormat": "CycloneDX", "components": [{"evidence": 7}]}',
         '{"bomFormat": "CycloneDX", "components": [{"evidence": {"occurrences": "x"}}]}',
-        '{"bomFormat": "CycloneDX", "properties": [{"name": "lattice:readinessScore", "value": "NaN"}]}',
-        '{"bomFormat": "CycloneDX", "components": [{"properties": [1, 2, {"name": "lattice:priority", "value": "P0"}]}]}',
+        '{"bomFormat": "CycloneDX", "properties": [{"name": "pqsift:readinessScore", "value": "NaN"}]}',
+        '{"bomFormat": "CycloneDX", "components": [{"properties": [1, 2, {"name": "pqsift:priority", "value": "P0"}]}]}',
     ],
 )
 def test_diff_survives_malformed_cbom(tmp_path, payload):
@@ -72,7 +72,7 @@ def test_diff_survives_malformed_cbom(tmp_path, payload):
     )
     bad = tmp_path / "bad.json"
     bad.write_text(payload, encoding="utf-8")
-    # must not raise; a crafted CBOM is untrusted input to `lattice diff`
+    # must not raise; a crafted CBOM is untrusted input to `pqsift diff`
     result = diff(good, bad)
     assert isinstance(result.new, list)
     assert isinstance(result.resolved, list)

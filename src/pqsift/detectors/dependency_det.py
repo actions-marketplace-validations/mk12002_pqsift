@@ -15,8 +15,8 @@ import tomllib
 from collections.abc import Iterable, Iterator
 from pathlib import PurePath
 
-from lattice.core.models import Confidence, CryptoAsset, Family
-from lattice.detectors.base import Detector, make_snippet
+from pqsift.core.models import Confidence, CryptoAsset, Family
+from pqsift.detectors.base import Detector, make_snippet
 
 _PYTHON_LIBS = {
     "cryptography": "",

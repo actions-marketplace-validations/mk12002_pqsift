@@ -1,10 +1,10 @@
-# Lattice
+# pqsift
 
 **Find the cryptography in your code, see what quantum computers will break, and get a plan to
-fix it.** Lattice scans a codebase, writes a Cryptographic Bill of Materials (CBOM), ranks every
+fix it.** pqsift scans a codebase, writes a Cryptographic Bill of Materials (CBOM), ranks every
 finding by urgency, and tells you which migration deadline it falls under.
 
-[![ci](https://github.com/mk12002/Lattice/actions/workflows/ci.yml/badge.svg)](https://github.com/mk12002/Lattice/actions/workflows/ci.yml)
+[![ci](https://github.com/mk12002/pqsift/actions/workflows/ci.yml/badge.svg)](https://github.com/mk12002/pqsift/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![Runtime deps: 0](https://img.shields.io/badge/runtime%20deps-0-2d7a46)
@@ -15,19 +15,19 @@ finding by urgency, and tells you which migration deadline it falls under.
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.ZENODO_ID.svg)](https://doi.org/10.5281/zenodo.ZENODO_ID) -->
 
 ```bash
-pip install git+https://github.com/mk12002/Lattice
-lattice scan .          # writes lattice-report/report.html
-lattice plan .          # prints what to change, in order
+pip install git+https://github.com/mk12002/pqsift   # "pip install pqsift" once it is on PyPI
+pqsift .               # writes pqsift-report/report.html
+pqsift plan .          # prints what to change, in order
 ```
 
 No server, no account, no network access, no runtime dependencies.
 
 <p align="center">
-  <img src="docs/images/terminal-scan.svg" alt="Terminal output of a lattice scan with the fail-on P0 gate" width="760">
+  <img src="docs/images/terminal-scan.svg" alt="Terminal output of a pqsift scan with the fail-on P0 gate" width="760">
 </p>
 
-New to the topic? Read [Lattice, explained simply](docs/PROJECT_EXPLAINED.md), or open the
-[sample report](https://mk12002.github.io/Lattice/sample-report.html).
+New to the topic? Read [pqsift, explained simply](docs/PROJECT_EXPLAINED.md), or open the
+[sample report](https://mk12002.github.io/pqsift/sample-report.html).
 
 ## Why now
 
@@ -50,21 +50,28 @@ Outside the US government these are planning references, not law.
 
 | Command | Result |
 |---|---|
-| `lattice scan .` | HTML report, CycloneDX CBOM, SARIF, or a Markdown summary |
-| `lattice plan .` | ordered migration plan with file locations, deadlines and example code |
-| `lattice scan . --policy pqc-kex` | fails if anything still establishes keys with quantum-vulnerable cryptography |
-| `lattice scan . --mandate us-federal` | fails on anything past its deadline |
-| `lattice diff old.json new.json` | what a change added or removed |
-| `lattice trend q1.json q2.json` | progress over time |
-| `lattice mcp` | lets AI assistants run all of this on your project |
+| `pqsift .` | short for `pqsift scan .`: HTML report, CycloneDX CBOM, SARIF, or a Markdown summary |
+| `pqsift plan .` | ordered migration plan with file locations, deadlines and example code |
+| `pqsift scan . --policy pqc-kex` | fails if anything still establishes keys with quantum-vulnerable cryptography |
+| `pqsift scan . --mandate us-federal` | fails on anything past its deadline |
+| `pqsift diff old.json new.json` | what a change added or removed |
+| `pqsift trend q1.json q2.json` | progress over time |
+| `pqsift mcp` | lets AI assistants run all of this on your project |
 
 **What it reads**
 
 - **Code:** Python, Java/Kotlin/Scala, JavaScript/TypeScript, Go, C/C++, Rust, C#, Ruby, PHP, Swift.
-- **Keys and certificates:** PEM and DER certificates, signing requests, DH parameters, SSH public
-  keys: algorithm, key size, curve and expiry. Private keys are reported by location only.
-- **Infrastructure:** nginx, Apache, OpenSSH, OpenSSL, IPsec, Kubernetes, Terraform,
-  CloudFormation, Dockerfiles, CI workflows, shell scripts, `java.security`.
+  Names that are assembled (`"".join(["m","d","5"])`, `atob("bWQ1")`, reflection) are worked out
+  without running anything.
+- **Home-made cryptography:** AES, DES, RC4, MD5, SHA, TEA, ChaCha20, textbook RSA and
+  Diffie-Hellman written out by hand, recognised by their published constants or their shape.
+- **Compiled files:** Linux, Windows and macOS programs, Go and .NET binaries, `.jar`, `.war`,
+  `.class` and `.pyc`.
+- **Keys and certificates:** PEM and DER certificates, signing requests, DH parameters, SSH keys,
+  JSON web keys, Java and PKCS#12 keystores: algorithm, key size, curve, expiry and what protects
+  the file. Of a private key only the public label is read, never the secret.
+- **Infrastructure:** nginx, Apache, HAProxy, OpenSSH, OpenSSL, OpenVPN, WireGuard, IPsec, Kerberos,
+  BIND, databases, Kubernetes, Terraform, CloudFormation, Dockerfiles, CI workflows, shell scripts.
 - **Dependencies:** manifests and lockfiles for pip, Poetry, uv, npm, Yarn, pnpm, Maven, Go, Cargo,
   Bundler, Composer and NuGet.
 - **Post-quantum and quantum key usage:** ML-KEM, ML-DSA, SLH-DSA, HQC, hybrids such as
@@ -80,11 +87,11 @@ permissions:
   pull-requests: write      # only for comment: true
   security-events: write    # only for upload-sarif: true
 jobs:
-  lattice:
+  pqsift:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mk12002/Lattice@v0.5.0
+      - uses: mk12002/pqsift@v0.5.0
         with:
           fail-on: P0         # on pull requests, only new findings count
           comment: true
@@ -98,8 +105,8 @@ pull request introduces can fail it. All inputs are in the
 **Docker:**
 
 ```bash
-docker build -t lattice https://github.com/mk12002/Lattice.git
-docker run --rm --network none -v "$PWD:/src:ro" lattice plan /src
+docker build -t pqsift https://github.com/mk12002/pqsift.git
+docker run --rm --network none -v "$PWD:/src:ro" pqsift plan /src
 ```
 
 **pre-commit:** see [docs/examples/.pre-commit-config.yaml](docs/examples/.pre-commit-config.yaml).
@@ -108,7 +115,7 @@ docker run --rm --network none -v "$PWD:/src:ro" lattice plan /src
 and cannot leave the folder you give it.
 
 ```json
-{ "mcpServers": { "lattice": { "command": "lattice", "args": ["mcp", "--root", "."] } } }
+{ "mcpServers": { "pqsift": { "command": "pqsift", "args": ["mcp", "--root", "."] } } }
 ```
 
 ## How findings are ranked
@@ -126,32 +133,32 @@ more, use `--policy cnsa2`.
 
 The **readiness score** is `100 × (1 − weighted share of findings)` with weights P0 = 1, P1 = 0.6,
 P2 = 0.3, P3 = 0.1. Reports also show the share of **key establishment** that is already
-post-quantum, since that deadline comes first. Both describe what Lattice could see. Neither is a
-probability of being breached. `lattice rules list` prints the whole knowledge base.
+post-quantum, since that deadline comes first. Both describe what pqsift could see. Neither is a
+probability of being breached. `pqsift rules list` prints the whole knowledge base.
 
 | Light | Dark |
 |:---:|:---:|
-| [![Lattice HTML report, light theme](docs/images/report-light.png)](docs/images/report-light.png) | [![Lattice HTML report, dark theme](docs/images/report-dark.png)](docs/images/report-dark.png) |
+| [![pqsift HTML report, light theme](docs/images/report-light.png)](docs/images/report-light.png) | [![pqsift HTML report, dark theme](docs/images/report-dark.png)](docs/images/report-dark.png) |
 
 ## How accurate is it?
 
 Measured on [CBOM-Benchmark](https://github.com/Quantum-Core-Institute-Inc/CBOM-Benchmark), a
 public corpus with known answers, at a pinned commit:
 
-| | Lattice 0.4 | Lattice 0.5 |
+| | 0.4 | 0.5 |
 |---|---:|---:|
-| Found, scored set (410 cases) | about 45% | **75.4%** |
-| False alarms in its folder of clean files | not recorded | **0** |
+| Found, scored set (410 cases) | 193 (47%) | **390 (95.1%)** |
+| False alarms in its folder of clean files | 2 | **0** |
 
 How to read that: the scoring script is [ours](benchmarks/score_cbom_benchmark.py), not the
-publisher's, so do not compare the number with figures published elsewhere. Detection was developed
-against the separate calibration set, where Lattice finds all 304 cases. CI fails if either number
-gets worse. What is missed, and results on real projects, are in
+publisher's, so do not compare the number with figures published elsewhere. Expect less on your own
+code: a benchmark holds the kinds of cases its authors thought of, and we worked on those kinds. CI
+fails if either number gets worse. The caveats, what is missed, and results on real projects are in
 [accuracy notes](docs/ACCURACY_NOTES.md).
 
 ## Living with findings
 
-Accept a finding in `lattice.toml`, with a reason. It stays in every report but stops failing builds.
+Accept a finding in `pqsift.toml`, with a reason. It stays in every report but stops failing builds.
 
 ```toml
 [[accept]]
@@ -173,9 +180,9 @@ committed and compared.
 ```python
 from pathlib import Path
 
-from lattice.core.engine import scan
-from lattice.core.severity import readiness_score
-from lattice.detectors.registry import all_detectors
+from pqsift.core.engine import scan
+from pqsift.core.severity import readiness_score
+from pqsift.detectors.registry import all_detectors
 
 cbom = scan(Path("myrepo"), all_detectors())
 print(readiness_score(cbom.findings))
@@ -188,11 +195,14 @@ More in [examples/](examples/).
 ## Limitations
 
 - **No findings does not mean no cryptography.** Algorithms chosen at run time, and the defaults a
-  TLS library negotiates, are invisible to a source scan.
-- **Compiled binaries, container images and live servers are not scanned.** Use the tools in
+  TLS library negotiates, are invisible to a scan of files.
+- **Container images and live servers are not scanned.** Use the tools in
   [the comparison](docs/COMPARISON.md) for those.
-- **Home-made implementations are mostly missed.** Lattice recognises libraries and names, not
-  mathematics.
+- **Compiled files are read, not analysed.** pqsift sees imported functions, names and constants,
+  and key sizes in x86-64 Linux programs. There are no line numbers, Rust symbols are not decoded,
+  and a Go program that uses TLS lists everything TLS brings along, at low confidence.
+- **Home-made cryptography is recognised by its constants or shape.** An unusual or disguised
+  implementation is missed.
 - **It lists what is used, not whether it is used well.** AES-GCM with a repeated nonce passes here
   and is broken in practice.
 - **Only Python is fully parsed.** The other languages use patterns on comment-stripped source, so
@@ -200,14 +210,14 @@ More in [examples/](examples/).
 - **RSA keys whose purpose is unclear count as key establishment (P0).** If the file only signs
   with them, they are P1.
 - **A dependency proves presence, not use**, so it is inventory without a priority.
-- **`.gitignore` support is partial:** root file only, no negation.
 
 The ranked list of open gaps is in [docs/GAPS.md](docs/GAPS.md).
 
 ## Security
 
-Lattice makes no network calls, never runs the code it reads, skips symlinks, and never decodes or
-prints private keys. Reports list where your weak cryptography is, so treat them as confidential.
+pqsift makes no network calls, never runs the code it reads and skips symlinks. From a private key
+it reads the public label (algorithm, curve, size) and never the secret; keys are never printed.
+Reports list where your weak cryptography is, so treat them as confidential.
 See [SECURITY.md](SECURITY.md) and the [threat model](docs/THREAT_MODEL.md).
 
 ## More
@@ -215,6 +225,6 @@ See [SECURITY.md](SECURITY.md) and the [threat model](docs/THREAT_MODEL.md).
 [Reference](docs/reference.md) · [Comparison with other tools](docs/COMPARISON.md) ·
 [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Citation](CITATION.cff)
 
-![How a scan works](docs/images/lattice-architecture.svg)
+![How a scan works](docs/images/architecture.svg)
 
 Apache-2.0, see [LICENSE](LICENSE).

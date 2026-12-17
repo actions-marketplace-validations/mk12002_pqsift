@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate docs/demo.cast: an asciinema v2 recording of a real `lattice scan`.
+"""Generate docs/demo.cast: an asciinema v2 recording of a real `pqsift scan`.
 
 The output is captured from an actual scan, so the recording is authentic (not
 mocked). Regenerate after CLI changes:  python scripts/make_demo_cast.py
@@ -37,7 +37,7 @@ def build_events(output_lines: list[str]) -> list[list]:
 
     prompt = f"{GREEN}${RESET} "
     emit(prompt, 0.5)
-    for ch in "lattice scan . --format all --fail-on P0":
+    for ch in "pqsift . --format all --fail-on P0":
         emit(ch, 0.035)
     emit(CRLF, 0.3)
     for line in output_lines:
@@ -56,9 +56,9 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         # Fixed arg list; sys.executable is an absolute interpreter path.
         cmd = [
-            sys.executable, "-m", "lattice", "scan",
+            sys.executable, "-m", "pqsift", "scan",
             str(root / "tests" / "fixtures" / "python"),
-            "--format", "all", "--out", "lattice-report", "--fail-on", "P0",
+            "--format", "all", "--out", "pqsift-report", "--fail-on", "P0",
         ]  # fmt: skip
         proc = subprocess.run(cmd, capture_output=True, text=True, cwd=tmp)  # nosec B603
     # forward slashes on every platform; relative output keeps local paths out of the recording
@@ -70,7 +70,7 @@ def main() -> int:
         "height": 20,
         "timestamp": 0,
         "env": {"SHELL": "/bin/bash", "TERM": "xterm-256color"},
-        "title": "lattice scan",
+        "title": "pqsift scan",
     }
     cast_path = root / "docs" / "demo.cast"
     with cast_path.open("w", encoding="utf-8", newline="\n") as f:

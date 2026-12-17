@@ -7,8 +7,8 @@ stored data need a plan of their own.
 
 from __future__ import annotations
 
-from lattice.core.models import ClassicalStatus, Family, Finding, QuantumStatus
-from lattice.rules.algorithms import lookup
+from pqsift.core.models import ClassicalStatus, Family, Finding, QuantumStatus
+from pqsift.rules.algorithms import lookup
 
 #: step -> (title, why it comes in this order)
 STEPS: dict[str, tuple[str, str]] = {

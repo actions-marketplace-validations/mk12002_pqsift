@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # Dev/CI Python tooling only — Lattice has zero runtime dependencies by design,
+  # Dev/CI Python tooling only — pqsift has zero runtime dependencies by design,
   # so this keeps the `[dev]` extra (pytest, ruff, mypy, bandit, pip-audit) current.
   - package-ecosystem: "pip"
     directory: "/"

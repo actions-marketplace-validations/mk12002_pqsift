@@ -12,10 +12,10 @@ import re
 from collections.abc import Iterable
 from pathlib import PurePath
 
-from lattice.core.models import Confidence, CryptoAsset, Family
-from lattice.detectors.base import Detector, Reporter, rsa_usage
-from lattice.detectors.source import Source
-from lattice.rules.names import Parsed, parse
+from pqsift.core.models import Confidence, CryptoAsset, Family
+from pqsift.detectors.base import Detector, Reporter, rsa_usage
+from pqsift.detectors.source import Source
+from pqsift.rules.names import Parsed, parse
 
 _SIG, _KEX = Family.SIGNATURE, Family.KEY_EXCHANGE
 

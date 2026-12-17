@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from lattice.core.diff import CbomLoadError
+from pqsift.core.diff import CbomLoadError, property_name
 
 
 @dataclass(frozen=True)
@@ -22,7 +22,7 @@ class Point:
 
 
 def load_point(path: Path) -> Point:
-    """Read the summary numbers Lattice stores in every CBOM it writes."""
+    """Read the summary numbers pqsift stores in every CBOM it writes."""
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValueError) as exc:
@@ -31,20 +31,20 @@ def load_point(path: Path) -> Point:
         raise CbomLoadError(f"{path}: missing CycloneDX bomFormat marker")
     raw = doc.get("properties")
     properties = {
-        str(p.get("name")): str(p.get("value"))
+        property_name(p.get("name")): str(p.get("value"))
         for p in (raw if isinstance(raw, list) else [])
         if isinstance(p, dict)
     }
-    if "lattice:readinessScore" not in properties:
-        raise CbomLoadError(f"{path}: not written by Lattice")
+    if "pqsift:readinessScore" not in properties:
+        raise CbomLoadError(f"{path}: not written by pqsift")
     metadata = doc.get("metadata")
     stamp = str(metadata.get("timestamp", "")) if isinstance(metadata, dict) else ""
     return Point(
         label=path.name,
         date=stamp[:10],
-        score=properties["lattice:readinessScore"],
-        priorities=properties.get("lattice:summary", "-"),
-        key_establishment=_percent(properties.get("lattice:keyEstablishment", "")),
+        score=properties["pqsift:readinessScore"],
+        priorities=properties.get("pqsift:summary", "-"),
+        key_establishment=_percent(properties.get("pqsift:keyEstablishment", "")),
     )
 
 

@@ -1,15 +1,15 @@
-"""Acceptance-file (lattice.toml) behavior: visible, gated out, auditable."""
+"""Acceptance-file (pqsift.toml) behavior: visible, gated out, auditable."""
 
 from __future__ import annotations
 
 import datetime as dt
 import json
 
-from lattice.cli import main
-from lattice.core.engine import scan
-from lattice.core.severity import readiness_score
-from lattice.core.suppress import load_acceptances
-from lattice.detectors.registry import all_detectors
+from pqsift.cli import main
+from pqsift.core.engine import scan
+from pqsift.core.severity import readiness_score
+from pqsift.core.suppress import load_acceptances
+from pqsift.detectors.registry import all_detectors
 
 BROKEN_PY = "import hashlib\nhashlib.md5(b'x')\n"
 
@@ -17,7 +17,7 @@ BROKEN_PY = "import hashlib\nhashlib.md5(b'x')\n"
 def _write_repo(tmp_path, accept_toml: str | None):
     (tmp_path / "legacy.py").write_text(BROKEN_PY, encoding="utf-8")
     if accept_toml is not None:
-        (tmp_path / "lattice.toml").write_text(accept_toml, encoding="utf-8")
+        (tmp_path / "pqsift.toml").write_text(accept_toml, encoding="utf-8")
 
 
 def test_acceptance_marks_finding_and_restores_score(tmp_path):
@@ -57,8 +57,8 @@ def test_accepted_findings_do_not_trip_fail_on(tmp_path):
     doc = json.loads((out / "cbom.json").read_text(encoding="utf-8"))
     md5 = next(c for c in doc["components"] if c["name"] == "MD5")
     props = {p["name"]: p["value"] for p in md5["properties"]}
-    assert props["lattice:accepted"] == "true"
-    assert "synonym" in props["lattice:acceptedReason"]
+    assert props["pqsift:accepted"] == "true"
+    assert "synonym" in props["pqsift:acceptedReason"]
 
 
 def test_acceptance_without_reason_is_rejected_with_warning(tmp_path):

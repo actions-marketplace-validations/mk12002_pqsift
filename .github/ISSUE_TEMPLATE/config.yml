@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security vulnerability (private)
-    url: https://github.com/mk12002/Lattice/security/advisories/new
-    about: Report a vulnerability in Lattice itself privately — do not open a public issue.
+    url: https://github.com/mk12002/pqsift/security/advisories/new
+    about: Report a vulnerability in pqsift itself privately — do not open a public issue.

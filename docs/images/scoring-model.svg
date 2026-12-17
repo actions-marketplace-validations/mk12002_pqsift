@@ -7,7 +7,7 @@
 
   <rect width="980" height="620" fill="#1e1e2e"/>
   <text x="490" y="42" fill="#cdd6f4" font-size="24" font-weight="700" text-anchor="middle">Which crypto breaks first?</text>
-  <text x="490" y="66" fill="#7f849c" font-size="13" text-anchor="middle">Lattice's migration-priority model — the entire spec is a truth table in the test suite</text>
+  <text x="490" y="66" fill="#7f849c" font-size="13" text-anchor="middle">pqsift's migration-priority model — the entire spec is a truth table in the test suite</text>
 
   <!-- Finding -->
   <rect x="390" y="92" width="200" height="46" rx="10" fill="#313244" stroke="#89b4fa"/>

@@ -5,14 +5,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. For a suspected **security vulnerability in Lattice
+        Thanks for reporting. For a suspected **security vulnerability in pqsift
         itself**, please use the Security tab (private reporting) instead of a public issue.
   - type: input
     id: version
     attributes:
-      label: Lattice version
-      description: Output of `lattice version`
-      placeholder: "lattice 0.5.0"
+      label: pqsift version
+      description: Output of `pqsift version`
+      placeholder: "pqsift 0.5.0"
     validations:
       required: true
   - type: input
@@ -28,7 +28,7 @@ body:
       label: What happened
       description: What did you run, and what did you expect vs. observe?
       placeholder: |
-        Command: lattice scan ./myrepo --format cbom
+        Command: pqsift scan ./myrepo --format cbom
         Expected: RSA signature graded P1
         Observed: graded P0
     validations:

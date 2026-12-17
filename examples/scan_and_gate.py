@@ -1,6 +1,6 @@
 """Scan, write all three report formats, and gate on P0 — the CI pattern in Python.
 
-This mirrors `lattice scan <path> --format all --fail-on P0` but shows how to do
+This mirrors `pqsift scan <path> --format all --fail-on P0` but shows how to do
 it programmatically (e.g. inside a larger build tool).
 
 Run:  python examples/scan_and_gate.py [PATH] [OUT_DIR]
@@ -12,15 +12,15 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from lattice.core.engine import scan
-from lattice.core.models import Priority
-from lattice.detectors.registry import all_detectors
-from lattice.emitters import cbom_emitter, html_emitter, sarif_emitter
+from pqsift.core.engine import scan
+from pqsift.core.models import Priority
+from pqsift.detectors.registry import all_detectors
+from pqsift.emitters import cbom_emitter, html_emitter, sarif_emitter
 
 
 def main() -> int:
     target = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("tests/fixtures")
-    out_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("lattice-report")
+    out_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("pqsift-report")
 
     cbom = scan(target, all_detectors())
 

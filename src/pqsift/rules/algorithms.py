@@ -1,6 +1,6 @@
 """The cryptographic knowledge base.
 
-This table encodes Lattice's entire cryptographic judgment. Every entry is a
+This table encodes pqsift's entire cryptographic judgment. Every entry is a
 well-established cryptographic fact (e.g. Shor's algorithm breaks RSA/ECC;
 MD5 and SHA-1 are collision-broken). Symmetric judgments follow NIST's
 post-quantum guidance: AES-128 and SHA-256 are not being retired. Standards are
@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from lattice.core.models import ClassicalStatus, Family, QuantumStatus
+from pqsift.core.models import ClassicalStatus, Family, QuantumStatus
 
 
 @dataclass(frozen=True)
@@ -155,7 +155,7 @@ ALGORITHMS: dict[str, AlgorithmInfo] = dict(
             _Q.SAFE,
             _C.SECURE,
             None,
-            "NTRU-lattice signature selected by NIST; standardization (as FN-DSA) is "
+            "NTRU-pqsift signature selected by NIST; standardization (as FN-DSA) is "
             "still in progress, noted as such.",
         ),
         # ------------------------------------------------------------------
@@ -233,7 +233,7 @@ ALGORITHMS: dict[str, AlgorithmInfo] = dict(
             _Q.SAFE,
             _C.SECURE,
             None,
-            "Conservative unstructured-lattice KEM; not a NIST standard.",
+            "Conservative unstructured-pqsift KEM; not a NIST standard.",
         ),
         _e(
             "CLASSIC-MCELIECE",
@@ -285,6 +285,14 @@ ALGORITHMS: dict[str, AlgorithmInfo] = dict(
             _C.SECURE,
             "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)",
             "Elliptic-curve scheme; elliptic-curve discrete log is broken by Shor's algorithm.",
+        ),
+        _e(
+            "TEA",
+            _F.SYMMETRIC_CIPHER,
+            _Q.WEAKENED,
+            _C.DEPRECATED,
+            "AES-256",
+            "Tiny Encryption Algorithm and XTEA: 64-bit block, with known related-key attacks.",
         ),
         _e(
             "IDEA",
@@ -865,5 +873,5 @@ def lookup(name: str) -> AlgorithmInfo | None:
 
 
 def all_canonical_names() -> list[str]:
-    """All canonical algorithm names, sorted (for ``lattice rules list``)."""
+    """All canonical algorithm names, sorted (for ``pqsift rules list``)."""
     return sorted(ALGORITHMS)

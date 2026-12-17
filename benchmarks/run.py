@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Reproducible benchmark harness for Lattice.
+"""Reproducible benchmark harness for pqsift.
 
 Scans one or more targets and prints a Markdown table of findings, priority
 counts, readiness score, and wall-clock time — the same measurements recorded
-in docs/ACCURACY_NOTES.md. Uses only the standard library plus Lattice itself
-(no third-party deps), so it runs anywhere Lattice runs.
+in docs/ACCURACY_NOTES.md. Uses only the standard library plus pqsift itself
+(no third-party deps), so it runs anywhere pqsift runs.
 
 Usage:
     python benchmarks/run.py                       # scan the bundled fixtures
@@ -29,10 +29,10 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from lattice.core.engine import scan
-from lattice.core.models import Priority
-from lattice.core.severity import readiness_score
-from lattice.detectors.registry import all_detectors
+from pqsift.core.engine import scan
+from pqsift.core.models import Priority
+from pqsift.core.severity import readiness_score
+from pqsift.detectors.registry import all_detectors
 
 #: --clone shortcuts -> (git URL, subdirectory to scan or "" for the whole repo)
 _KNOWN_REPOS = {
@@ -88,7 +88,7 @@ def _print_table(rows: list[dict]) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Lattice benchmark harness")
+    parser = argparse.ArgumentParser(description="pqsift benchmark harness")
     parser.add_argument("paths", nargs="*", help="paths to scan (default: bundled fixtures)")
     parser.add_argument(
         "--clone",
@@ -106,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
             if shutil.which("git") is None:
                 print("error: --clone requires git on PATH", file=sys.stderr)
                 return 2
-            tmp = Path(tempfile.mkdtemp(prefix="lattice-bench-"))
+            tmp = Path(tempfile.mkdtemp(prefix="pqsift-bench-"))
             for name in args.clone:
                 rows.append(_bench_one(name, _clone(name, tmp)))
         for raw in args.paths:

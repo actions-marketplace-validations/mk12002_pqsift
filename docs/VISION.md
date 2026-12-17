@@ -1,6 +1,6 @@
 # Vision
 
-**Lattice** is a crypto-agility and post-quantum-readiness scanner. It statically analyzes a
+**pqsift** is a crypto-agility and post-quantum-readiness scanner. It statically analyzes a
 codebase, produces a Cryptographic Bill of Materials (CBOM), grades every cryptographic usage for
 quantum vulnerability (Shor/Grover exposure) and classical weakness (broken or deprecated
 primitives), and emits a prioritized migration roadmap toward the NIST post-quantum standards
@@ -8,8 +8,8 @@ primitives), and emits a prioritized migration roadmap toward the NIST post-quan
 platform teams, and CISOs facing post-quantum migration mandates who need an honest inventory
 before they can plan a migration.
 
-**Non-goals.** Lattice is *not* a CSPM, *not* a general SAST tool (it does not hunt injection or
+**Non-goals.** pqsift is *not* a CSPM, *not* a general SAST tool (it does not hunt injection or
 memory-safety bugs), and *not* a crypto-correctness prover — a CBOM is an inventory of what
-cryptography is present, not a proof that it is used correctly. Lattice never generates exploit
+cryptography is present, not a proof that it is used correctly. pqsift never generates exploit
 code, never attempts to break cryptography, makes no network calls, and never emits secret
 material. It reads files locally and writes reports locally. Nothing else.

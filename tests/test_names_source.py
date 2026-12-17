@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from lattice.core.models import Family
-from lattice.detectors.source import Source
-from lattice.rules.names import parse
+from pqsift.core.models import Family
+from pqsift.detectors.source import Source
+from pqsift.rules.names import parse
 
 
 @pytest.mark.parametrize(

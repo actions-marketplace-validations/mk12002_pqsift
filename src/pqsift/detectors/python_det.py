@@ -12,7 +12,8 @@ file passes to its own functions.
 
 Deliberate scope limits (documented in README Limitations): algorithms chosen
 at runtime (``hashlib.new(user_choice)``) and key sizes that only exist at
-runtime cannot be seen statically. AES with an undeterminable key size is
+runtime cannot be seen statically; names assembled from constants can
+(``python_fold``). AES with an undeterminable key size is
 reported as bare ``AES``. Protocol constants are reported only below TLS 1.2.
 """
 
@@ -24,18 +25,19 @@ from collections.abc import Iterable
 from pathlib import PurePath
 from typing import Any
 
-from lattice.core.models import Confidence, CryptoAsset, Family
-from lattice.detectors.base import (
+from pqsift.core.models import Confidence, CryptoAsset, Family
+from pqsift.detectors.base import (
     Detector,
     Reporter,
     SharedConstants,
     regex_fallback_scan,
     rsa_usage,
 )
-from lattice.rules.names import Parsed, canonical_curve, canonical_digest, parse
+from pqsift.detectors.python_fold import Folder
+from pqsift.rules.names import Parsed, canonical_curve, canonical_digest, parse
 
 #: hashlib constructor name -> canonical algorithm
-_HASHLIB_FUNCS = {
+HASHLIB_FUNCS = {
     "md5": "MD5",
     "sha1": "SHA-1",
     "sha224": "SHA-224",
@@ -128,6 +130,19 @@ _JOSE_MODULES = re.compile(r"(?:^|\.)(?:jwt|jws|jwe|jose|authlib|jwcrypto)(?:\.|
 _RANDOM_BYTES = ("os.urandom", "secrets.token_bytes", "Crypto.Random.get_random_bytes")
 _MAX_VALUES = 4
 
+#: things that return a module: ``importlib.import_module("hashlib")``
+_IMPORTERS = frozenset({"importlib.import_module", "import_module", "__import__"})
+_MODULES = tuple(root.rstrip(".") for root in _CRYPTO_ROOTS)
+
+
+_RELEVANT = frozenset(
+    {
+        ast.Import, ast.ImportFrom, ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr,
+        ast.FunctionDef, ast.AsyncFunctionDef, ast.arguments, ast.Return, ast.Call, ast.Attribute,
+        ast.Dict, ast.List, ast.Tuple, ast.Set,
+    }
+)  # fmt: skip
+
 
 class PythonDetector(Detector):
     """AST-based detector for Python source files."""
@@ -159,6 +174,8 @@ class _Scanner:
         self.constants: dict[str, set[str | int]] = {}  # local name -> literal values
         self.key_bits: dict[str, int] = {}  # variable name -> inferred key bits
         self.consumed: set[int] = set()  # id() of nodes already folded in
+        self.partials: dict[str, ast.Call] = {}  # name -> functools.partial(...) call
+        self.fold = Folder(self._dotted)
 
     # -- name resolution ----------------------------------------------------
 
@@ -188,8 +205,10 @@ class _Scanner:
         if isinstance(node, ast.Call):  # getattr(hashlib, NAME)
             if self._dotted(node.func) == "getattr" and len(node.args) >= 2:
                 names = self._strings(node.args[1])
-                owner = self._dotted(node.args[0])
+                owner = self._dotted(node.args[0]) or self._module(node.args[0])
                 return f"{owner}.{names[0]}" if owner and len(names) == 1 else ""
+        if isinstance(node, ast.Subscript):  # vars(hashlib)["md5"], {"a": hashlib.md5}["a"]
+            return self._from_table(node)
         dotted = self._dotted(node)
         if dotted.startswith(_CRYPTO_ROOTS):
             return dotted
@@ -203,10 +222,41 @@ class _Scanner:
         while isinstance(cur, ast.Attribute):
             parts.append(cur.attr)
             cur = cur.value
-        if not isinstance(cur, ast.Name):
-            return ""
-        parts.append(self.aliases.get(cur.id, cur.id))
+        if isinstance(cur, ast.Name):
+            parts.append(self.aliases.get(cur.id, cur.id))
+        else:
+            module = self._module(cur) if parts else ""
+            if not module:
+                return ""
+            parts.append(module)
         return ".".join(reversed(parts))
+
+    def _module(self, node: ast.expr) -> str:
+        """The module (or member of one) an expression fetches by name, if known."""
+        name: ast.expr | None = None
+        if isinstance(node, ast.Call) and node.args:
+            called = self._dotted(node.func)
+            if called in _IMPORTERS:
+                name = node.args[0]
+            elif called == "getattr" and len(node.args) >= 2:
+                owner = self._dotted(node.args[0]) or self._module(node.args[0])
+                attribute = self._strings(node.args[1])
+                return f"{owner}.{attribute[0]}" if owner and len(attribute) == 1 else ""
+        elif isinstance(node, ast.Subscript) and self._dotted(node.value) == "sys.modules":
+            name = node.slice
+        found = self._strings(name)
+        return found[0] if len(found) == 1 and re.fullmatch(r"[\w.]+", found[0]) else ""
+
+    def _from_table(self, node: ast.Subscript) -> str:
+        table, names = node.value, self._strings(node.slice)
+        if len(names) != 1:
+            return ""
+        if isinstance(table, ast.Call) and self._dotted(table.func) == "vars" and table.args:
+            return f"{self._dotted(table.args[0])}.{names[0]}"
+        if isinstance(table, ast.Attribute) and table.attr == "__dict__":
+            return f"{self._dotted(table.value)}.{names[0]}"
+        targets = self.symbols.get(names[0], set())
+        return next(iter(targets)) if len(targets) == 1 else ""
 
     @staticmethod
     def _key(node: ast.expr) -> str | None:
@@ -236,6 +286,14 @@ class _Scanner:
         """Literal values an expression can take; empty when unknown."""
         if node is None:
             return []
+        built_up = isinstance(node, ast.Name) and self.fold.is_built_up(node.id)
+        found = [] if built_up else self._known_values(node)
+        if not found:
+            folded = self.fold.value(node)
+            return [folded] if folded is not None and folded != "" else []
+        return found
+
+    def _known_values(self, node: ast.expr) -> list[str | int]:
         if isinstance(node, ast.Constant) and isinstance(node.value, (str, int)):
             return [node.value]
         if isinstance(node, (ast.JoinedStr, ast.BinOp)):
@@ -246,7 +304,7 @@ class _Scanner:
         if isinstance(node, ast.BoolOp):
             return [v for item in node.values[:_MAX_VALUES] for v in self._values(item)]
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            if node.func.attr in ("lower", "upper", "strip"):
+            if node.func.attr in ("lower", "upper", "strip") and not node.args:
                 return self._values(node.func.value)
             if node.func.attr in ("getenv", "get") and len(node.args) == 2:
                 default = self._values(node.args[1])
@@ -306,6 +364,22 @@ class _Scanner:
             dotted = self._dotted(value)
             if dotted.startswith(_CRYPTO_ROOTS):
                 self.symbols.setdefault(name, set()).add(dotted)
+        elif isinstance(value, (ast.Call, ast.Subscript)):
+            self._learn_dynamic(name, value)
+
+    def _learn_dynamic(self, name: str, value: ast.Call | ast.Subscript) -> None:
+        """``h = import_module("hashlib")``, ``f = getattr(h, "md5")``, ``partial(f, ...)``."""
+        module = self._module(value)
+        if module.startswith(_CRYPTO_ROOTS):
+            self.symbols.setdefault(name, set()).add(module)
+        elif module in _MODULES:
+            self.aliases.setdefault(name, module)
+        elif isinstance(value, ast.Subscript):
+            target = self._from_table(value)
+            if target.startswith(_CRYPTO_ROOTS):
+                self.symbols.setdefault(name, set()).add(target)
+        elif self._dotted(value.func) in ("functools.partial", "partial") and value.args:
+            self.partials[name] = value
 
     # -- key-size inference (simple, module-local) ---------------------------
 
@@ -394,10 +468,15 @@ class _Scanner:
     # -- the scan -------------------------------------------------------------
 
     def scan(self, tree: ast.AST) -> list[CryptoAsset]:
-        nodes = list(ast.walk(tree))  # one walk: it dominates the cost of a scan
+        # one walk, and only the node types that matter: this dominates the cost of a scan
+        nodes = [node for node in ast.walk(tree) if type(node) in _RELEVANT]
         self._collect_imports(nodes)
+        self.fold.collect(nodes)
         self._collect_definitions(nodes)
         for node in nodes:
+            for child in self._handed_over(node):
+                if id(child) not in self.consumed:
+                    self._scan_reference(child)
             if isinstance(node, ast.Call) and id(node) not in self.consumed:
                 self._scan_call(node)
             elif isinstance(node, ast.Attribute):
@@ -405,6 +484,32 @@ class _Scanner:
             elif isinstance(node, ast.Dict):
                 self._scan_jose_header(node)
         return self.out.assets
+
+    @staticmethod
+    def _handed_over(node: ast.AST) -> list[ast.expr]:
+        """Expressions that are stored in a table, returned or used as a default."""
+        if isinstance(node, ast.Dict):
+            return node.values
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            return node.elts
+        if isinstance(node, ast.Return) and node.value is not None:
+            return [node.value]
+        if isinstance(node, ast.arguments):
+            return [*node.defaults, *(d for d in node.kw_defaults if d is not None)]
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            # map(hashlib.md5, ...), but not isinstance(x, ...) or partial(...)
+            return node.args if node.func.id in ("map", "filter") else []
+        return []
+
+    def _scan_reference(self, node: ast.expr) -> None:
+        """``{"legacy": hashlib.md5}``: the function is used, though not called here."""
+        if not isinstance(node, (ast.Attribute, ast.Name)):
+            return
+        owner, _, name = self._dotted(node).rpartition(".")
+        if owner == "hashlib" and name in HASHLIB_FUNCS:
+            for parsed in parse(name):
+                note = "function handed over without being called here"
+                self._emit(node, parsed, confidence=Confidence.MEDIUM, note=note)
 
     def _scan_attribute(self, node: ast.Attribute) -> None:
         protocol = _SSL_PROTOCOL_ATTRS.get(self._dotted(node))
@@ -433,6 +538,7 @@ class _Scanner:
         return digests.pop() if len(digests) == 1 else None
 
     def _scan_call(self, node: ast.Call) -> None:  # noqa: C901
+        node = self._with_partial(node)
         dotted = self._resolve(node.func)
         if not dotted:
             return
@@ -536,12 +642,27 @@ class _Scanner:
             self._scan_pycryptodome(node, dotted)
             return
 
+    def _with_partial(self, node: ast.Call) -> ast.Call:
+        """``partial(hashlib.new, "md5")(data)`` read as ``hashlib.new("md5", data)``."""
+        partial = self.partials.get(self._key(node.func) or "")
+        if isinstance(node.func, ast.Call) and node.func.args:
+            if self._dotted(node.func.func) in ("functools.partial", "partial"):
+                partial = node.func
+        if partial is None:
+            return node
+        call = ast.Call(
+            func=partial.args[0],
+            args=[*partial.args[1:], *node.args],
+            keywords=[*partial.keywords, *node.keywords],
+        )
+        return ast.copy_location(call, node)
+
     def _scan_hashlib(self, node: ast.Call, function: str) -> None:
         security_use = True
         flag = self._argument(node, "usedforsecurity")
         if isinstance(flag, ast.Constant) and flag.value is False:
             security_use = False
-        if function in _HASHLIB_FUNCS:
+        if function in HASHLIB_FUNCS:
             names = [function]
         elif function == "new":
             names = self._strings(self._argument(node, "name", 0))

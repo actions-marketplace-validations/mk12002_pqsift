@@ -14,10 +14,11 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from dataclasses import replace
 from functools import lru_cache
+from itertools import accumulate
 from pathlib import PurePath
 
-from lattice.core.models import Confidence, CryptoAsset, Family
-from lattice.rules.names import Parsed, parse
+from pqsift.core.models import Confidence, CryptoAsset, Family
+from pqsift.rules.names import Parsed, parse
 
 #: Runs of >=24 base64/hex-ish characters are replaced before a snippet is
 #: stored: they may be embedded keys, tokens, or other secret material.
@@ -69,6 +70,12 @@ def tame(content: str) -> str:
     return _LONG_GAP.sub(" " * 80, content)
 
 
+@lru_cache(maxsize=2)  # several detectors read the same file one after another
+def _newlines(content: str) -> list[int]:
+    lengths = accumulate(len(line) + 1 for line in content.split("\n"))
+    return [end - 1 for end in lengths][:-1]
+
+
 class LineIndex:
     """Map string offsets to 1-based line numbers in O(log n) per lookup.
 
@@ -82,13 +89,24 @@ class LineIndex:
     __slots__ = ("_newlines",)
 
     def __init__(self, content: str) -> None:
-        self._newlines = [i for i, ch in enumerate(content) if ch == "\n"]
+        self._newlines = _newlines(content)
 
     def line_of(self, offset: int) -> int:
         return bisect.bisect_right(self._newlines, offset - 1) + 1
 
 
 _WEAK_DIGESTS = frozenset({"MD2", "MD4", "MD5", "SHA-1"})
+
+
+def _differ(one: CryptoAsset, other: CryptoAsset) -> bool:
+    """Whether both state a parameter and state it differently."""
+    pairs = (
+        (one.curve, other.curve),
+        (one.key_size, other.key_size),
+        (one.parameter_set, other.parameter_set),
+        (one.digest, other.digest),
+    )
+    return any(a is not None and b is not None and a != b for a, b in pairs)
 
 
 class Reporter:
@@ -109,7 +127,7 @@ class Reporter:
         self._lines = lines
         self._detector = detector
         self._confidence = confidence
-        self._assets: dict[tuple[int, str, str | None], CryptoAsset] = {}
+        self._assets: dict[tuple[int, str, str | None, int], CryptoAsset] = {}
 
     @property
     def assets(self) -> list[CryptoAsset]:
@@ -149,8 +167,13 @@ class Reporter:
             digest=digest or parsed.digest,
             security_use=security_use,
         )
-        key = (line, asset.algorithm, asset.mode)
+        number = 0
+        key = (line, asset.algorithm, asset.mode, number)
         existing = self._assets.get(key)
+        while existing is not None and _differ(existing, asset):
+            number += 1  # ``secp256r1,x25519`` on one line is two findings
+            key = (line, asset.algorithm, asset.mode, number)
+            existing = self._assets.get(key)
         if existing is None:
             self._assets[key] = asset
         else:
@@ -168,7 +191,7 @@ class Reporter:
         """A weak digest inside a MAC, KDF or signature is its own finding."""
         if asset.digest not in _WEAK_DIGESTS:
             return
-        key = (line, str(asset.digest), None)
+        key = (line, str(asset.digest), None, 0)
         if key in self._assets:
             return
         keyed = asset.usage_family in (Family.MAC, Family.KDF)
@@ -266,6 +289,10 @@ class Detector(ABC):
     @abstractmethod
     def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
         """Yield every crypto asset matched in ``content``."""
+
+    def detect_binary(self, path: PurePath, raw: bytes) -> Iterable[CryptoAsset]:
+        """Yield assets in a file that is not text. Most detectors read text only."""
+        return []
 
 
 #: Algorithm keywords for the last-resort regex scan. Word-ish boundaries;

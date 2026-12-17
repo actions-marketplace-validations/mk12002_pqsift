@@ -1,6 +1,9 @@
-# LATTICE — Detailed Phased Execution Plan
+# pqsift — Detailed Phased Execution Plan
 
-*A complete, phase-by-phase build plan for the Lattice crypto-agility & post-quantum-readiness scanner. Every phase has objectives, concrete tasks, deliverables, an acceptance gate, and its risks. Appendices carry the hard technical detail (algorithm table, detection patterns, scoring math, output schemas, test matrix, CI). Do not advance past a phase until its gate passes.*
+> Historical planning document, written before the first version. The project was then called
+> Lattice. For how things work today, see the [reference](reference.md).
+
+*A complete, phase-by-phase build plan for the pqsift crypto-agility & post-quantum-readiness scanner. Every phase has objectives, concrete tasks, deliverables, an acceptance gate, and its risks. Appendices carry the hard technical detail (algorithm table, detection patterns, scoring math, output schemas, test matrix, CI). Do not advance past a phase until its gate passes.*
 
 ---
 
@@ -8,7 +11,7 @@
 
 **Dual execution modes.** This plan works two ways:
 - **Fable staged runs** — hand Fable one phase at a time (Phases 1–8 map to self-contained build tasks). Higher control, easier review, catches drift early. Recommended for the first build.
-- **Fable one-shot** — hand it `LATTICE_BUILD_SPEC.md` and let it build Phases 1–8 in a single run. Faster; review the whole output against the gates afterward.
+- **Fable one-shot** — hand it `BUILD_SPEC.md` and let it build Phases 1–8 in a single run. Faster; review the whole output against the gates afterward.
 
 Either way, **you** own the phase gates. A gate is a hard stop: the listed criteria must be demonstrably true before the next phase starts. A failed gate sends you back inside the current phase, never forward.
 
@@ -24,7 +27,7 @@ Either way, **you** own the phase gates. A gate is a hard stop: the listed crite
 2. **Every finding is traceable** to a matched pattern at a real file:line. No inferred or probabilistic "this project uses crypto" findings.
 3. **Honest confidence, honest limits.** AST match = high; regex in a dynamic language = medium/low. The tool and its docs state what it cannot see.
 4. **No fabricated security data — ever.** Cryptographic facts (RSA↔Shor, MD5 broken) are legitimate knowledge. Invented CVEs, CVSS scores, vendor advisories, or statistics are not. Omit what you can't ground.
-5. **Deterministic output.** Same input → byte-identical output (modulo one top-level timestamp). This is what makes Lattice usable in CI diffs.
+5. **Deterministic output.** Same input → byte-identical output (modulo one top-level timestamp). This is what makes pqsift usable in CI diffs.
 6. **Defensive only.** Reads locally, writes reports locally, no network, no exploit generation, never emits secret material.
 
 ---
@@ -35,16 +38,16 @@ Either way, **you** own the phase gates. A gate is a hard stop: the listed crite
 
 **Tasks**
 - Create the repository; choose and add the license (**Apache-2.0** recommended — patent grant matters for a security tool adopted by companies).
-- Initialize `pyproject.toml` with project metadata, Python `>=3.11`, and the console entry point `lattice = "lattice.cli:main"`.
+- Initialize `pyproject.toml` with project metadata, Python `>=3.11`, and the console entry point `pqsift = "pqsift.cli:main"`.
 - Lock the dependency philosophy: **standard library first.** Permit only a minimal, justified set (e.g., `rich` for CLI tables is optional; a SARIF/JSON schema validator is dev-only). Every third-party dep is a supply-chain liability in a security tool — justify each in the README.
 - Decide the canonical algorithm naming scheme (uppercase canonical name + a synonym map). This choice propagates everywhere; settle it now. (See Appendix A.)
 - Create the full directory skeleton (empty modules with docstrings) matching the architecture in the build spec.
 - Set up dev tooling: formatter (`black`), linter (`ruff`), type checker (`mypy`), test runner (`pytest`), coverage.
-- Write a one-paragraph `VISION.md`: what Lattice is, who it's for (security engineers, platform teams, CISOs facing PQC-migration mandates), and the explicit **non-goals** (not a CSPM, not a SAST-for-injection tool, not a crypto-correctness prover).
+- Write a one-paragraph `VISION.md`: what pqsift is, who it's for (security engineers, platform teams, CISOs facing PQC-migration mandates), and the explicit **non-goals** (not a CSPM, not a SAST-for-injection tool, not a crypto-correctness prover).
 
-**Deliverables:** installable empty package (`pip install -e .` succeeds; `lattice version` prints), locked decisions, tooling configured.
+**Deliverables:** installable empty package (`pip install -e .` succeeds; `pqsift version` prints), locked decisions, tooling configured.
 
-**Gate 0:** `pip install -e .` works; `lattice version` runs; `pytest` runs (zero tests, zero failures); linter/type-checker pass on the skeleton; license and VISION committed.
+**Gate 0:** `pip install -e .` works; `pqsift version` runs; `pytest` runs (zero tests, zero failures); linter/type-checker pass on the skeleton; license and VISION committed.
 
 **Risks:** over-choosing dependencies now (mitigate: default to stdlib); bikeshedding the naming scheme (mitigate: decide, record in Appendix A, move on).
 
@@ -93,12 +96,12 @@ Either way, **you** own the phase gates. A gate is a hard stop: the listed crite
 - `core/walker.py` (minimal): recurse a path, yield files, respect `.gitignore`, skip binaries, apply a per-file size cap.
 - `core/engine.py` (minimal): walker → route to applicable detectors → collect assets → run severity → assemble `CBOM`.
 - `emitters/cbom_emitter.py` (minimal but schema-correct): emit CycloneDX-style CBOM JSON (see **Appendix D**).
-- `cli.py` (minimal): `lattice scan <path> --format cbom`.
+- `cli.py` (minimal): `pqsift scan <path> --format cbom`.
 - Fixture: `tests/fixtures/python/` with three files — one broken (MD5), one quantum-vulnerable (RSA key-gen), one safe (AES-256-GCM) — each with a known-answer comment.
 
 **Deliverables:** a runnable tool that scans the Python fixture and emits a correct CBOM.
 
-**Gate 2 (the critical gate):** `lattice scan tests/fixtures/python --format cbom` finds exactly the three known assets, classifies each correctly (MD5→classical-broken/P-high; RSA→quantum-broken + HNDL→P0; AES-256-GCM→safe/none), at correct confidence, and the CBOM is valid and deterministic across two runs. If this gate passes, the architecture is proven and fan-out is safe.
+**Gate 2 (the critical gate):** `pqsift scan tests/fixtures/python --format cbom` finds exactly the three known assets, classifies each correctly (MD5→classical-broken/P-high; RSA→quantum-broken + HNDL→P0; AES-256-GCM→safe/none), at correct confidence, and the CBOM is valid and deterministic across two runs. If this gate passes, the architecture is proven and fan-out is safe.
 
 **Risks:** AST edge cases (aliased imports, `from x import y as z`) — the fixture must include these; pipeline coupling discovered late — that's exactly why this phase exists.
 
@@ -120,7 +123,7 @@ Each detector ships with a `tests/fixtures/<lang>/` set (broken / quantum-vulner
 
 **Deliverables:** six additional detectors, each fixture-tested.
 
-**Gate 3:** every detector passes its fixture test; running Lattice across the whole `tests/fixtures/` tree yields the complete known-answer set with no missed known assets and no classification errors. False positives are acceptable *if* correctly marked low-confidence; false negatives on the fixtures are not.
+**Gate 3:** every detector passes its fixture test; running pqsift across the whole `tests/fixtures/` tree yields the complete known-answer set with no missed known assets and no classification errors. False positives are acceptable *if* correctly marked low-confidence; false negatives on the fixtures are not.
 
 **Risks:** regex false positives in dynamic languages (mitigate: confidence marking + a documented FP philosophy); config parsing brittleness (mitigate: keep it conservative — report only what parses cleanly).
 
@@ -146,19 +149,19 @@ Each detector ships with a `tests/fixtures/<lang>/` set (broken / quantum-vulner
 
 ## Phase 5 — Orchestration, CLI, and CI Gating
 
-**Objective:** finish the CLI contract and make Lattice CI-ready.
+**Objective:** finish the CLI contract and make pqsift CI-ready.
 
 **Tasks (full CLI in Appendix F):**
-- `lattice scan` full flag set: `--format`, `--out`, `--fail-on P0|P1|P2|P3`, `--exclude GLOB` (repeatable), `--languages`, `--quiet`.
+- `pqsift scan` full flag set: `--format`, `--out`, `--fail-on P0|P1|P2|P3`, `--exclude GLOB` (repeatable), `--languages`, `--quiet`.
 - `--fail-on`: exit non-zero when any finding at/above the threshold exists — the merge-blocking gate.
-- `lattice rules list`: print the knowledge base as a table (transparency + a selling point).
-- Defaults: scan cwd, HTML to `./lattice-report/`, respect `.gitignore`, skip vendored trees (`node_modules`, `vendor`, `.venv`, `target`, `dist`), file-size cap, binary skip.
+- `pqsift rules list`: print the knowledge base as a table (transparency + a selling point).
+- Defaults: scan cwd, HTML to `./pqsift-report/`, respect `.gitignore`, skip vendored trees (`node_modules`, `vendor`, `.venv`, `target`, `dist`), file-size cap, binary skip.
 - Robust error handling: unreadable file → warn and continue, never crash a whole scan on one bad file; unparseable source → fall back to regex, mark low confidence.
 - Performance pass: ensure a mid-size repo scans in reasonable time; the walker, not detection, is usually the bottleneck — profile before optimizing.
 
 **Deliverables:** complete, robust CLI.
 
-**Gate 5:** `--fail-on P0` returns non-zero with a P0 present and zero without; `--exclude` and `--languages` filter correctly; a deliberately malformed file produces a warning, not a crash; `lattice rules list` prints the full table.
+**Gate 5:** `--fail-on P0` returns non-zero with a P0 present and zero without; `--exclude` and `--languages` filter correctly; a deliberately malformed file produces a warning, not a crash; `pqsift rules list` prints the full table.
 
 **Risks:** silent scan failures (mitigate: explicit warn-and-continue with a summary of skipped files); scope creep into full SAST (mitigate: the non-goals in VISION.md are the fence).
 
@@ -172,7 +175,7 @@ Each detector ships with a `tests/fixtures/<lang>/` set (broken / quantum-vulner
 - Coverage: meaningfully cover `core/` and `rules/` (the correctness-critical modules); reasonable coverage elsewhere.
 - Determinism test: scan twice, assert byte-identical output modulo the single timestamp — for all three formats.
 - Edge-case fixtures: empty file, huge file (hits the cap), binary masquerading as text, deeply nested dirs, symlink loops, non-UTF-8 encoding, a file with **both** safe and broken crypto, a "clean" repo (only quantum-safe crypto → high readiness score).
-- False-positive tuning pass: run Lattice on 3–5 **real** public repositories; manually audit a sample of findings; adjust regex breadth and confidence levels based on real behavior. Record the FP characteristics honestly in the docs.
+- False-positive tuning pass: run pqsift on 3–5 **real** public repositories; manually audit a sample of findings; adjust regex breadth and confidence levels based on real behavior. Record the FP characteristics honestly in the docs.
 - Fuzz the config/cert parser with malformed inputs — it must degrade gracefully.
 
 **Deliverables:** hardened tool + expanded test suite + a short internal "accuracy notes" record from the real-repo audit.
@@ -189,13 +192,13 @@ Each detector ships with a `tests/fixtures/<lang>/` set (broken / quantum-vulner
 
 **Tasks**
 - Finalize `pyproject.toml` for build/distribution; verify a clean install in a fresh virtualenv.
-- GitHub Actions workflow: matrix over Python versions → install → `ruff` → `mypy` → `pytest` with coverage → **run Lattice on its own fixtures** and assert expected exit codes (dogfooding).
+- GitHub Actions workflow: matrix over Python versions → install → `ruff` → `mypy` → `pytest` with coverage → **run pqsift on its own fixtures** and assert expected exit codes (dogfooding).
 - Add a release workflow (tag → build → optionally publish to PyPI). PyPI is optional for v1; a tagged GitHub release with install-from-source instructions is enough to start.
-- Add a `lattice`-as-a-CI-step example (a snippet others can copy to gate their own repos).
+- Add a `pqsift`-as-a-CI-step example (a snippet others can copy to gate their own repos).
 
 **Deliverables:** green CI, reproducible install, release process.
 
-**Gate 7:** CI passes on a clean checkout; fresh-venv install works; a tagged release is produced; the "use Lattice in your CI" snippet works when copy-pasted.
+**Gate 7:** CI passes on a clean checkout; fresh-venv install works; a tagged release is produced; the "use pqsift in your CI" snippet works when copy-pasted.
 
 **Risks:** environment-specific install bugs (mitigate: the fresh-venv test); CI that doesn't actually run the tool (mitigate: the dogfooding step is mandatory).
 
@@ -209,7 +212,7 @@ Each detector ships with a `tests/fixtures/<lang>/` set (broken / quantum-vulner
 - `README.md`: the PQC threat in three sentences (harvest-now-decrypt-later; Shor breaks RSA/ECC; NIST FIPS 203/204/205 are the replacements); install; quickstart; a real sample-output walkthrough; the extension pointer; and an explicit, honest **Limitations** section (static analysis misses runtime-selected algorithms; regex detectors have false positives; a CBOM is an inventory, not a proof of correct usage; dynamic languages are harder than compiled ones).
 - `CONTRIBUTING.md`: how to add a language detector against `base.Detector`, how to add an algorithm to the knowledge base, how to add a fixture. Make the detector interface the extension seam.
 - Inline docstrings on every public function; the algorithm table commented with per-entry rationale.
-- A short `THREAT_MODEL.md` for Lattice itself (it reads source and secrets locations — document what it does and doesn't do with that data; reaffirm no-network, no-secret-emission).
+- A short `THREAT_MODEL.md` for pqsift itself (it reads source and secrets locations — document what it does and doesn't do with that data; reaffirm no-network, no-secret-emission).
 
 **Deliverables:** complete docs.
 
@@ -224,8 +227,8 @@ Each detector ships with a `tests/fixtures/<lang>/` set (broken / quantum-vulner
 **Objective:** convert the tool into public credibility — the real point of building it.
 
 **Tasks**
-- Run Lattice on several well-known public repos; capture clean, honest results (redact anything sensitive; report responsibly if you find something genuinely serious — coordinate disclosure, never publish an exploit).
-- Write a launch post (LinkedIn + a longer blog/GitHub README section): the PQC-migration problem, what a CBOM is, what Lattice does, a real sample report, and — critically — its honest limitations. Proof-of-work over proclamation. Lead with the problem and the artifact, not adjectives.
+- Run pqsift on several well-known public repos; capture clean, honest results (redact anything sensitive; report responsibly if you find something genuinely serious — coordinate disclosure, never publish an exploit).
+- Write a launch post (LinkedIn + a longer blog/GitHub README section): the PQC-migration problem, what a CBOM is, what pqsift does, a real sample report, and — critically — its honest limitations. Proof-of-work over proclamation. Lead with the problem and the artifact, not adjectives.
 - Ship a tagged v0.1.0 release with a crisp changelog.
 - Optional: a 90-second demo (asciinema/GIF) of a scan producing a report.
 - Invite contribution: good first issues (add a detector for language X, add algorithm Y).
@@ -269,13 +272,13 @@ Each roadmap item = its own mini-cycle (spine already exists; add a detector or 
 
 ## Master Definition of Done (v1)
 
-- [ ] Clean-venv `pip install` → `lattice scan <repo>` produces CBOM + HTML + SARIF.
+- [ ] Clean-venv `pip install` → `pqsift scan <repo>` produces CBOM + HTML + SARIF.
 - [ ] All six language detectors + config + dependency detectors pass their fixture tests.
 - [ ] Knowledge base independently reviewed; scoring truth table 100% green.
 - [ ] Output deterministic across runs in all three formats.
 - [ ] `--fail-on` gates correctly; malformed input never crashes a scan.
 - [ ] No fabricated CVEs/scores/stats anywhere; no network calls; no secret material emitted.
-- [ ] CI green and dogfoods Lattice on its own fixtures.
+- [ ] CI green and dogfoods pqsift on its own fixtures.
 - [ ] README (with honest Limitations), CONTRIBUTING, THREAT_MODEL complete.
 - [ ] Public tagged release + launch post linking a reproducible run.
 
@@ -379,7 +382,7 @@ Each row: **canonical name** — family — quantum_status — classical_status 
   "specVersion": "1.6",
   "metadata": {
     "timestamp": "<single generatedAt>",
-    "tools": [{ "name": "Lattice", "version": "<v>" }]
+    "tools": [{ "name": "pqsift", "version": "<v>" }]
   },
   "components": [
     {
@@ -396,18 +399,18 @@ Each row: **canonical name** — family — quantum_status — classical_status 
       },
       "evidence": { "occurrences": [{ "location": "src/auth.py", "line": 42 }] },
       "properties": [
-        { "name": "lattice:quantumStatus", "value": "broken" },
-        { "name": "lattice:classicalStatus", "value": "secure" },
-        { "name": "lattice:hndl", "value": "true" },
-        { "name": "lattice:priority", "value": "P0" },
-        { "name": "lattice:confidence", "value": "high" },
-        { "name": "lattice:pqcReplacement", "value": "ML-KEM (FIPS 203)" }
+        { "name": "pqsift:quantumStatus", "value": "broken" },
+        { "name": "pqsift:classicalStatus", "value": "secure" },
+        { "name": "pqsift:hndl", "value": "true" },
+        { "name": "pqsift:priority", "value": "P0" },
+        { "name": "pqsift:confidence", "value": "high" },
+        { "name": "pqsift:pqcReplacement", "value": "ML-KEM (FIPS 203)" }
       ]
     }
   ],
   "properties": [
-    { "name": "lattice:readinessScore", "value": "62" },
-    { "name": "lattice:summary", "value": "P0=3 P1=5 P2=2 P3=1 none=14" }
+    { "name": "pqsift:readinessScore", "value": "62" },
+    { "name": "pqsift:summary", "value": "P0=3 P1=5 P2=2 P3=1 none=14" }
   ]
 }
 ```
@@ -418,7 +421,7 @@ Ordering: components sorted by (priority, path, line). Only `metadata.timestamp`
 
 # Appendix E — HTML Report Structure
 
-1. **Header:** target path, scan time, Lattice version.
+1. **Header:** target path, scan time, pqsift version.
 2. **Executive summary band:** readiness score (0–100, big) with a one-line explanation of the formula; counts by priority (P0–P3 + compliant); headline sentence ("N quantum-vulnerable key-exchange usages create harvest-now-decrypt-later exposure").
 3. **Priority table:** each finding — algorithm, file:line, quantum status, classical status, confidence, priority, remediation. Low-confidence rows visibly marked.
 4. **Per-language breakdown:** asset counts and worst-priority per language.
@@ -432,15 +435,15 @@ Single file, inline CSS, no external requests.
 # Appendix F — CLI Reference
 
 ```
-lattice scan <path>
+pqsift scan <path>
     --format {cbom,html,sarif,all}   default: html
-    --out DIR                        default: ./lattice-report
+    --out DIR                        default: ./pqsift-report
     --fail-on {P0,P1,P2,P3}          exit nonzero if findings >= threshold
     --exclude GLOB                   repeatable
     --languages LIST                 e.g. py,java,js,go,c
     --quiet
-lattice rules list                   print the knowledge base table
-lattice version
+pqsift rules list                   print the knowledge base table
+pqsift version
 ```
 Default excludes: `node_modules`, `vendor`, `.venv`, `venv`, `target`, `dist`, `build`, `.git`. Respects `.gitignore`. Per-file size cap (configurable). Unreadable/unparseable files → warn, fall back to regex, mark low confidence, continue.
 
@@ -458,7 +461,7 @@ Default excludes: `node_modules`, `vendor`, `.venv`, `venv`, `target`, `dist`, `
 | Engine/walker | .gitignore respected, excludes applied, size cap enforced, binaries skipped |
 | Edge cases | empty/huge/binary/non-UTF-8/nested/symlink-loop/mixed-crypto/clean-repo |
 | CLI | `--fail-on` exit codes; `--exclude`/`--languages` filtering; malformed-input resilience |
-| Dogfood (CI) | Lattice scans its own fixtures with expected exit code |
+| Dogfood (CI) | pqsift scans its own fixtures with expected exit code |
 
 ---
 
@@ -478,12 +481,12 @@ jobs:
         with: { python-version: "${{ matrix.python }}" }
       - run: pip install -e ".[dev]"
       - run: ruff check .
-      - run: mypy lattice
-      - run: pytest --cov=lattice --cov-report=term-missing
-      - run: lattice scan tests/fixtures --format all --out /tmp/rep --fail-on P0 || test $? -eq 1
+      - run: mypy pqsift
+      - run: pytest --cov=pqsift --cov-report=term-missing
+      - run: pqsift scan tests/fixtures --format all --out /tmp/rep --fail-on P0 || test $? -eq 1
 ```
 
-The final step **dogfoods** Lattice: it must detect the fixtures' P0 findings and exit non-zero, proving the gate works end-to-end in CI.
+The final step **dogfoods** pqsift: it must detect the fixtures' P0 findings and exit non-zero, proving the gate works end-to-end in CI.
 
 ---
 

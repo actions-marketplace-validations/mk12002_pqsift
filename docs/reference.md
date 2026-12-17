@@ -1,29 +1,33 @@
 # Command and configuration reference
 
-## `lattice scan [path]`
+## `pqsift [scan] [path]`
+
+`pqsift .` is short for `pqsift scan .`. Options may come first: `pqsift --fail-on P0 src`. A folder
+that has the name of a command (`plan`, `diff`, ...) needs the long form.
 
 | Option | Values | Default | Meaning |
 |---|---|---|---|
 | `--format` | `html`, `cbom`, `sarif`, `md`, `all` | `html` | which reports to write |
-| `--out DIR` | path | `lattice-report/` | output folder |
+| `--out DIR` | path | `pqsift-report/` | output folder |
 | `--fail-on` | `P0` to `P3` | none | exit 1 if a finding is at or above this priority |
 | `--baseline CBOM` | earlier `cbom.json` | none | `--fail-on` then counts only findings that are new since it |
 | `--policy` | `pqc-kex`, `cnsa2`, `cnsa1`, `fips140` | none | exit 1 on violations of a profile |
 | `--mandate` | `nist`, `us-federal` | none | exit 1 if a finding is past its deadline |
 | `--as-of` | `YYYY-MM-DD` | today | the date `--mandate` compares with |
 | `--exclude GLOB` | repeatable | none | paths to skip |
-| `--include-build-output` | flag | off | also scan `dist`, `build` and `target` |
+| `--skip-build-output` | flag | off | leave out `dist`, `build` and `target` (files in `.gitignore` are always left out) |
 | `--languages LIST` | `py,java,js,go,c,rust,csharp,ruby,php,swift` | all | limit the language detectors |
-| `--max-file-bytes N` | positive integer | 1000000 | skip larger files |
+| `--max-file-bytes N` | positive integer | 1000000 | skip larger text files; compiled files have their own limit of 64 MB |
 | `--quiet` | flag | off | no summary on screen |
 | `-v`, `--verbose` | flag | off | diagnostics on stderr |
 
-Configuration, infrastructure, key, dependency and QKD files are always scanned, whatever
-`--languages` says.
+Configuration, infrastructure, keys, dependencies, QKD clients, compiled files and home-made ciphers
+are always looked at, whatever `--languages` says. `.gitignore` files are followed in full,
+including nested ones and those of the repository around the folder.
 
 Files written to `--out`: `report.html`, `cbom.json`, `findings.sarif`, `summary.md`.
 
-## `lattice plan [path]`
+## `pqsift plan [path]`
 
 Prints an ordered migration plan: unsafe today, then key establishment, then signatures, then the
 rest. Each step lists locations, the replacement, the deadline and, where there is one, example
@@ -37,9 +41,9 @@ code in the language concerned.
 
 The plan suggests; it never edits your code.
 
-## `lattice diff <old.json> <new.json>`
+## `pqsift diff <old.json> <new.json>`
 
-Shows what changed between two CBOMs. Findings accepted in `lattice.toml` are left out.
+Shows what changed between two CBOMs. Findings accepted in `pqsift.toml` are left out.
 
 | Option | Values | Meaning |
 |---|---|---|
@@ -47,24 +51,24 @@ Shows what changed between two CBOMs. Findings accepted in `lattice.toml` are le
 | `--format` | `text`, `json` | default `text` |
 | `--out FILE` | path | write to a file |
 
-## `lattice trend <cbom.json> ...`
+## `pqsift trend <cbom.json> ...`
 
 Prints a table with one row per CBOM: date, score, post-quantum key-establishment share and counts.
 Keep one CBOM per release or month to show progress.
 
-## `lattice mcp [--root DIR]`
+## `pqsift mcp [--root DIR]`
 
 Runs a [Model Context Protocol](https://modelcontextprotocol.io) server on standard input and
 output. Tools: `scan`, `migration_plan`, `check_policy`, `explain_algorithm`. It is read-only, has
 no network access and refuses paths outside `--root` (default: the current folder).
 
 ```json
-{ "mcpServers": { "lattice": { "command": "lattice", "args": ["mcp", "--root", "."] } } }
+{ "mcpServers": { "pqsift": { "command": "pqsift", "args": ["mcp", "--root", "."] } } }
 ```
 
-## `lattice rules list` and `lattice version`
+## `pqsift rules list` and `pqsift version`
 
-`rules list` prints the knowledge base. `version` prints the version.
+`rules list` prints the knowledge base. `version` or `--version` prints the version.
 
 ## Exit codes
 
@@ -102,13 +106,14 @@ certificate of compliance.
 
 ### Quantum key distribution (QKD)
 
-Lattice lists clients of the ETSI GS QKD 014 key-delivery interface as inventory. They get no
+pqsift lists clients of the ETSI GS QKD 014 key-delivery interface as inventory. They get no
 priority and do not count as post-quantum key establishment, because the requirement is met with
 ML-KEM, not with QKD.
 
-## `lattice.toml`
+## `pqsift.toml`
 
-Read from the folder being scanned.
+Read from the folder being scanned. A `lattice.toml` from before the project was renamed still works
+if there is no `pqsift.toml`.
 
 ```toml
 [[accept]]
@@ -131,7 +136,7 @@ score. An entry without a reason is rejected with a warning. A malformed file ac
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: mk12002/Lattice@v0.5.0
+- uses: mk12002/pqsift@v0.5.0
   with:
     fail-on: P0
 ```
@@ -145,7 +150,7 @@ score. An entry without a reason is rejected with a warning. A malformed file ac
 | `mandate` | none | as `--mandate` |
 | `comment` | `false` | keep one summary comment on the pull request; needs `pull-requests: write` |
 | `upload-sarif` | `false` | send to code scanning; needs `security-events: write` |
-| `output-dir` | `lattice-report` | where reports go |
+| `output-dir` | `pqsift-report` | where reports go |
 | `token` | workflow token | used for the comment |
 
 Output: `report-dir`. The summary always appears on the job page. Pull requests from forks get a
@@ -154,8 +159,8 @@ read-only token, so the comment is skipped there with a warning; the gate still 
 ## Other CI systems
 
 ```bash
-lattice scan base-checkout --format cbom --out base
-lattice scan . --format all --baseline base/cbom.json --fail-on P0
+pqsift scan base-checkout --format cbom --out base
+pqsift scan . --format all --baseline base/cbom.json --fail-on P0
 ```
 
 `summary.md` is written for posting as a comment.
@@ -163,4 +168,8 @@ lattice scan . --format all --baseline base/cbom.json --fail-on P0
 ## CBOM contents
 
 CycloneDX 1.6 JSON. Validated against the official 1.6 and 1.7 schemas. Extra facts are in
-properties named `lattice:*`, such as `lattice:priority` and `lattice:deadline`.
+properties named `pqsift:*`, such as `pqsift:priority` and `pqsift:deadline`. `diff`, `trend` and
+`--baseline` also read older files that use `lattice:*`.
+
+Findings in compiled files are on line 1, and their note says where they were seen, for example
+`compiled class com/shop/Pay.class and 3 more`.

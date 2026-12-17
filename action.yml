@@ -1,6 +1,6 @@
-name: Lattice cryptography scan
+name: pqsift cryptography scan
 description: Find quantum-vulnerable and broken cryptography, comment on pull requests, and gate on what is new.
-author: Lattice contributors
+author: pqsift contributors
 branding:
   icon: lock
   color: blue
@@ -29,7 +29,7 @@ inputs:
     default: "false"
   output-dir:
     description: Where the reports are written
-    default: lattice-report
+    default: pqsift-report
   token:
     description: Token used for the pull-request comment
     default: ${{ github.token }}
@@ -45,22 +45,22 @@ runs:
     - uses: actions/setup-python@v5
       with:
         python-version: "3.12"
-    - name: Install Lattice
+    - name: Install pqsift
       shell: bash
       run: pip install --quiet "$GITHUB_ACTION_PATH"
     - name: Scan
       id: scan
       shell: bash
       env:
-        LATTICE_PATH: ${{ inputs.path }}
-        LATTICE_OUT: ${{ inputs.output-dir }}
-        LATTICE_FAIL_ON: ${{ inputs.fail-on }}
-        LATTICE_NEW_ONLY: ${{ inputs.new-only }}
-        LATTICE_POLICY: ${{ inputs.policy }}
-        LATTICE_MANDATE: ${{ inputs.mandate }}
-        LATTICE_COMMENT: ${{ inputs.comment }}
-        LATTICE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        LATTICE_PR: ${{ github.event.pull_request.number }}
+        PQSIFT_PATH: ${{ inputs.path }}
+        PQSIFT_OUT: ${{ inputs.output-dir }}
+        PQSIFT_FAIL_ON: ${{ inputs.fail-on }}
+        PQSIFT_NEW_ONLY: ${{ inputs.new-only }}
+        PQSIFT_POLICY: ${{ inputs.policy }}
+        PQSIFT_MANDATE: ${{ inputs.mandate }}
+        PQSIFT_COMMENT: ${{ inputs.comment }}
+        PQSIFT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        PQSIFT_PR: ${{ github.event.pull_request.number }}
         GH_TOKEN: ${{ inputs.token }}
       run: bash "$GITHUB_ACTION_PATH/scripts/github_action.sh"
     - name: Upload to code scanning
@@ -68,7 +68,7 @@ runs:
       uses: github/codeql-action/upload-sarif@v3
       with:
         sarif_file: ${{ steps.scan.outputs.report-dir }}/findings.sarif
-        category: lattice
+        category: pqsift
     - name: Apply the gate
       shell: bash
       env:

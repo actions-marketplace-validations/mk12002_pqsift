@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from lattice.core.engine import scan
-from lattice.core.models import Priority
-from lattice.detectors.registry import all_detectors
-from lattice.emitters import cbom_emitter, html_emitter, sarif_emitter
+from pqsift.core.engine import scan
+from pqsift.core.models import Priority
+from pqsift.detectors.registry import all_detectors
+from pqsift.emitters import cbom_emitter, html_emitter, sarif_emitter
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -31,7 +31,7 @@ def test_sarif_shape(cbom):
     assert doc["$schema"].endswith("sarif-2.1.0.json")
     run = doc["runs"][0]
     driver = run["tool"]["driver"]
-    assert driver["name"] == "Lattice"
+    assert driver["name"] == "pqsift"
     assert driver["rules"], "driver must declare rules"
     rule_ids = {r["id"] for r in driver["rules"]}
     assert len(run["results"]) == len(cbom.findings)
@@ -88,7 +88,7 @@ def test_counts_consistent_across_all_three_formats(cbom):
         1
         for c in cbom_doc["components"]
         for p in c.get("properties", [])
-        if p["name"] == "lattice:priority" and p["value"] == "P0"
+        if p["name"] == "pqsift:priority" and p["value"] == "P0"
     )
     sarif_doc = json.loads(sarif_emitter.emit(cbom))
     sarif_p0 = sum(

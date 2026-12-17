@@ -1,13 +1,13 @@
-"""Accepted-risk suppressions: the ``lattice.toml`` acceptance file.
+"""Accepted-risk suppressions: the ``pqsift.toml`` acceptance file.
 
 Teams sometimes need CI to stay green while a known finding is tracked —
 an MD5 used as a non-security cache key, a legacy service scheduled for
 decommission. Silencing the scanner entirely destroys the inventory, so
-Lattice supports *acceptances* instead: the finding stays in every report,
+pqsift supports *acceptances* instead: the finding stays in every report,
 visibly marked, but stops tripping the --fail-on gate and stops counting
 against the readiness score.
 
-File format (``lattice.toml`` at the scan root):
+File format (``pqsift.toml`` at the scan root):
 
 .. code-block:: toml
 
@@ -30,15 +30,24 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from lattice.core.models import Finding
-from lattice.rules.algorithms import lookup
+from pqsift.core.models import Finding
+from pqsift.rules.algorithms import lookup
 
-ACCEPT_FILENAME = "lattice.toml"
+ACCEPT_FILENAME = "pqsift.toml"
+#: name of the file when the project was called Lattice; still read
+OLD_FILENAME = "lattice.toml"
+
+
+def settings_file(root: Path) -> Path:
+    """``pqsift.toml``, or the older ``lattice.toml`` if only that exists."""
+    path = root / ACCEPT_FILENAME
+    old = root / OLD_FILENAME
+    return old if not path.is_file() and old.is_file() else path
 
 
 @dataclass(frozen=True)
 class Acceptance:
-    """One accepted-risk rule from lattice.toml."""
+    """One accepted-risk rule from pqsift.toml."""
 
     algorithm: str  # canonicalized
     path_glob: str
@@ -57,13 +66,13 @@ class Acceptance:
 def load_acceptances(
     root: Path, today: dt.date | None = None
 ) -> tuple[list[Acceptance], list[str]]:
-    """Load acceptances from ``<root>/lattice.toml``.
+    """Load acceptances from ``<root>/pqsift.toml``.
 
     Returns (valid acceptances, human-readable warnings). Malformed or
     expired entries become warnings, never silent suppressions.
     """
     today = today or dt.date.today()
-    path = root / ACCEPT_FILENAME
+    path = settings_file(root)
     if not path.is_file():
         return [], []
     try:

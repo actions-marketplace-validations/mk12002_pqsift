@@ -18,10 +18,10 @@ from __future__ import annotations
 import html
 from collections import Counter
 
-from lattice.core.deadlines import MANDATES, due_text, key_establishment
-from lattice.core.models import CBOM, Confidence, Finding, Priority
-from lattice.core.severity import readiness_score
-from lattice.rules.guidance import replacement_for
+from pqsift.core.deadlines import MANDATES, due_text, key_establishment
+from pqsift.core.models import CBOM, Confidence, Finding, Priority
+from pqsift.core.severity import readiness_score
+from pqsift.rules.guidance import replacement_for
 
 _PRIORITY_LABELS = {
     Priority.P0: "P0 · act now",
@@ -176,15 +176,15 @@ def emit(cbom: CBOM) -> str:
     parts.append(
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>Lattice report — {_e(cbom.target)}</title>"
+        f"<title>pqsift report — {_e(cbom.target)}</title>"
         f'<style>{_CSS}</style></head><body><div class="wrap">'
     )
 
     # -- header ---------------------------------------------------------------
     parts.append(
-        "<header><h1>Lattice — Cryptographic Bill of Materials</h1>"
+        "<header><h1>pqsift — Cryptographic Bill of Materials</h1>"
         f'<div class="meta">Target: <code>{_e(cbom.target)}</code> · '
-        f"Generated: {_e(cbom.generated_at)} · Lattice v{_e(cbom.tool_version)} · "
+        f"Generated: {_e(cbom.generated_at)} · pqsift v{_e(cbom.tool_version)} · "
         f"{cbom.stats.files_scanned} files scanned"
         + (f", {cbom.stats.files_skipped} skipped" if cbom.stats.files_skipped else "")
         + "</div></header>"
@@ -197,8 +197,8 @@ def emit(cbom: CBOM) -> str:
         '<div class="explain"><strong>Post-quantum readiness score.</strong> '
         "Computed as 100 × (1 − severity-weighted share of findings), weights "
         "P0=1.0, P1=0.6, P2=0.3, P3=0.1, compliant=0; findings accepted in "
-        "lattice.toml are excluded. It measures the composition of the "
-        "cryptography Lattice could see — it is not a probability of "
+        "pqsift.toml are excluded. It measures the composition of the "
+        "cryptography pqsift could see — it is not a probability of "
         "compromise, and it cannot account for code static analysis cannot see."
         "</div></div>"
     )
@@ -221,7 +221,7 @@ def emit(cbom: CBOM) -> str:
     else:
         parts.append(
             '<div class="headline ok">No harvest-now-decrypt-later exposure detected '
-            "in the code Lattice could analyze.</div>"
+            "in the code pqsift could analyze.</div>"
         )
     if low_conf:
         parts.append(
@@ -231,7 +231,7 @@ def emit(cbom: CBOM) -> str:
     if accepted:
         parts.append(
             f"<p><em>{len(accepted)} finding(s) are <strong>accepted risks</strong> "
-            "(lattice.toml) — visible below with their reasons, excluded from the "
+            "(pqsift.toml) — visible below with their reasons, excluded from the "
             "score and the CI gate.</em></p>"
         )
 
@@ -296,7 +296,7 @@ def emit(cbom: CBOM) -> str:
     if accepted:
         parts.append(f"<h2>Accepted risks ({len(accepted)})</h2>")
         parts.append(
-            "<p>These findings matched an acceptance in <code>lattice.toml</code>. "
+            "<p>These findings matched an acceptance in <code>pqsift.toml</code>. "
             "They remain part of the inventory; the acceptance reason is the audit "
             "trail.</p>"
         )
@@ -308,7 +308,7 @@ def emit(cbom: CBOM) -> str:
         "<footer><strong>Methodology &amp; limitations.</strong>"
         "<ul>"
         "<li>Every finding traces to a concrete matched pattern at a real file and line; "
-        "Lattice reports nothing it did not match.</li>"
+        "pqsift reports nothing it did not match.</li>"
         "<li>Priorities: crypto that is unsafe today (MD5, SHA-1, DES, RC4, ECB usage, RSA "
         "below 2048 bits) is P0 regardless of quantum risk; Shor-broken key establishment and "
         "asymmetric encryption is P0 via harvest-now-decrypt-later; Shor-broken signatures are "
@@ -341,7 +341,7 @@ def _deadline_section(cbom: CBOM, active: list[Finding]) -> str:
     kex = key_establishment(cbom)
     parts = ["<h2>Migration deadlines</h2>"]
     if kex.percent_ready is None:
-        parts.append("<p>No key establishment was found in the code Lattice could analyze.</p>")
+        parts.append("<p>No key establishment was found in the code pqsift could analyze.</p>")
     else:
         parts.append(
             f"<p><strong>Post-quantum key establishment: {kex.percent_ready}%.</strong> "

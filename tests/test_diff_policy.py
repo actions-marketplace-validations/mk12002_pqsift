@@ -1,17 +1,17 @@
-"""CBOM drift detection (lattice diff) and policy-pack evaluation."""
+"""CBOM drift detection (pqsift diff) and policy-pack evaluation."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from lattice.cli import main
-from lattice.core.diff import diff, render_text
-from lattice.core.engine import scan
-from lattice.core.models import Priority
-from lattice.core.policy import CNSA2
-from lattice.detectors.registry import all_detectors
-from lattice.emitters import cbom_emitter
+from pqsift.cli import main
+from pqsift.core.diff import diff, render_text
+from pqsift.core.engine import scan
+from pqsift.core.models import Priority
+from pqsift.core.policy import CNSA2
+from pqsift.detectors.registry import all_detectors
+from pqsift.emitters import cbom_emitter
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -86,7 +86,7 @@ def test_cnsa2_policy_ignores_inventory_and_accepted(tmp_path):
     repo.mkdir()
     (repo / "requirements.txt").write_text("pycrypto==2.6.1\n", encoding="utf-8")
     (repo / "legacy.py").write_text(BROKEN_PY, encoding="utf-8")
-    (repo / "lattice.toml").write_text(
+    (repo / "pqsift.toml").write_text(
         '[[accept]]\nalgorithm = "MD5"\nreason = "accepted for policy test"\n',
         encoding="utf-8",
     )
@@ -118,7 +118,7 @@ def test_scan_output_remains_deterministic_with_new_features(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "app.py").write_text(BROKEN_PY + SAFE_PY, encoding="utf-8")
-    (repo / "lattice.toml").write_text(
+    (repo / "pqsift.toml").write_text(
         '[[accept]]\nalgorithm = "MD5"\nreason = "determinism check"\n', encoding="utf-8"
     )
     first = scan(repo, all_detectors())
@@ -154,10 +154,10 @@ def test_cbom_top_level_accepted_count(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "app.py").write_text(BROKEN_PY, encoding="utf-8")
-    (repo / "lattice.toml").write_text(
+    (repo / "pqsift.toml").write_text(
         '[[accept]]\nalgorithm = "MD5"\nreason = "count check"\n', encoding="utf-8"
     )
     cbom = scan(repo, all_detectors())
     doc = json.loads(cbom_emitter.emit(cbom))
     props = {p["name"]: p["value"] for p in doc["properties"]}
-    assert props["lattice:accepted"] == "1"
+    assert props["pqsift:accepted"] == "1"

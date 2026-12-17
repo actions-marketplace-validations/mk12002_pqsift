@@ -1,18 +1,18 @@
 cff-version: 1.2.0
-title: "Lattice: a crypto-agility and post-quantum-readiness scanner"
-message: "If you use Lattice in research or tooling, please cite it."
+title: "pqsift: a crypto-agility and post-quantum-readiness scanner"
+message: "If you use pqsift in research or tooling, please cite it."
 type: software
 authors:
-  - name: "Lattice contributors"
-repository-code: "https://github.com/mk12002/Lattice"
-url: "https://github.com/mk12002/Lattice"
+  - name: "pqsift contributors"
+repository-code: "https://github.com/mk12002/pqsift"
+url: "https://github.com/mk12002/pqsift"
 abstract: >-
-  Lattice statically analyzes a codebase, produces a CycloneDX
+  pqsift statically analyzes a codebase, produces a CycloneDX
   Cryptographic Bill of Materials (CBOM), grades every cryptographic usage for
   quantum vulnerability (Shor/Grover) and classical weakness, and emits a
   prioritized migration roadmap toward the NIST post-quantum standards
-  (FIPS 203/204/205). It covers 12 languages plus configuration, infrastructure
-  and dependency files, has zero runtime dependencies, and is deterministic and offline.
+  (FIPS 203/204/205). It covers 12 languages plus compiled files,
+  configuration, infrastructure and dependency files, has zero runtime dependencies, and is deterministic and offline.
 keywords:
   - cryptography
   - post-quantum

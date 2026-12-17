@@ -4,28 +4,28 @@
 # name or path cannot inject commands.
 set -euo pipefail
 
-OUT="${LATTICE_OUT:-lattice-report}"
-args=(scan "${LATTICE_PATH:-.}" --format all --out "$OUT")
-[ -n "${LATTICE_FAIL_ON:-}" ] && args+=(--fail-on "$LATTICE_FAIL_ON")
-[ -n "${LATTICE_POLICY:-}" ] && args+=(--policy "$LATTICE_POLICY")
-[ -n "${LATTICE_MANDATE:-}" ] && args+=(--mandate "$LATTICE_MANDATE")
+OUT="${PQSIFT_OUT:-pqsift-report}"
+args=(scan "${PQSIFT_PATH:-.}" --format all --out "$OUT")
+[ -n "${PQSIFT_FAIL_ON:-}" ] && args+=(--fail-on "$PQSIFT_FAIL_ON")
+[ -n "${PQSIFT_POLICY:-}" ] && args+=(--policy "$PQSIFT_POLICY")
+[ -n "${PQSIFT_MANDATE:-}" ] && args+=(--mandate "$PQSIFT_MANDATE")
 
 # On a pull request, scan the base commit too, so that only new findings gate.
-if [ "${LATTICE_NEW_ONLY:-true}" = "true" ] && [ -n "${LATTICE_BASE_SHA:-}" ]; then
+if [ "${PQSIFT_NEW_ONLY:-true}" = "true" ] && [ -n "${PQSIFT_BASE_SHA:-}" ]; then
   work="$(mktemp -d)"
   trap 'rm -rf "$work"; git worktree prune' EXIT
-  git cat-file -e "$LATTICE_BASE_SHA^{commit}" 2>/dev/null ||
-    git fetch --quiet --depth=1 origin "$LATTICE_BASE_SHA"
-  git worktree add --quiet --detach "$work/base" "$LATTICE_BASE_SHA"
-  if [ -e "$work/base/${LATTICE_PATH:-.}" ]; then
-    lattice scan "$work/base/${LATTICE_PATH:-.}" --format cbom --out "$work/report" --quiet
+  git cat-file -e "$PQSIFT_BASE_SHA^{commit}" 2>/dev/null ||
+    git fetch --quiet --depth=1 origin "$PQSIFT_BASE_SHA"
+  git worktree add --quiet --detach "$work/base" "$PQSIFT_BASE_SHA"
+  if [ -e "$work/base/${PQSIFT_PATH:-.}" ]; then
+    pqsift scan "$work/base/${PQSIFT_PATH:-.}" --format cbom --out "$work/report" --quiet
     args+=(--baseline "$work/report/cbom.json")
   fi
   git worktree remove --force "$work/base"
 fi
 
 code=0
-lattice "${args[@]}" || code=$?
+pqsift "${args[@]}" || code=$?
 
 if [ -f "$OUT/summary.md" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   cat "$OUT/summary.md" >>"$GITHUB_STEP_SUMMARY"
@@ -38,17 +38,17 @@ if [ -n "${GITHUB_OUTPUT:-}" ]; then
 fi
 
 # Create the pull-request comment once, then keep updating it.
-if [ "${LATTICE_COMMENT:-false}" = "true" ] && [ -n "${LATTICE_PR:-}" ] && [ -f "$OUT/summary.md" ]; then
+if [ "${PQSIFT_COMMENT:-false}" = "true" ] && [ -n "${PQSIFT_PR:-}" ] && [ -f "$OUT/summary.md" ]; then
   api="repos/$GITHUB_REPOSITORY/issues"
-  existing="$(gh api "$api/$LATTICE_PR/comments" --paginate \
-    --jq '.[] | select(.user.type == "Bot" and (.body | startswith("<!-- lattice-summary -->"))) | .id' |
+  existing="$(gh api "$api/$PQSIFT_PR/comments" --paginate \
+    --jq '.[] | select(.user.type == "Bot" and (.body | startswith("<!-- pqsift-summary -->"))) | .id' |
     head -n 1)" || existing=""
   if [ -n "$existing" ]; then
     gh api --method PATCH "$api/comments/$existing" -F "body=@$OUT/summary.md" >/dev/null ||
-      echo "::warning::Lattice could not update its comment (needs pull-requests: write)"
+      echo "::warning::pqsift could not update its comment (needs pull-requests: write)"
   else
-    gh api --method POST "$api/$LATTICE_PR/comments" -F "body=@$OUT/summary.md" >/dev/null ||
-      echo "::warning::Lattice could not comment (needs pull-requests: write)"
+    gh api --method POST "$api/$PQSIFT_PR/comments" -F "body=@$OUT/summary.md" >/dev/null ||
+      echo "::warning::pqsift could not comment (needs pull-requests: write)"
   fi
 fi
 exit 0

@@ -8,14 +8,14 @@ from datetime import date
 
 import pytest
 
-from lattice.cli import main
-from lattice.core.deadlines import MANDATES, due_text, key_establishment, overdue
-from lattice.core.engine import scan
-from lattice.core.plan import build_plan, render_markdown
-from lattice.core.policy import POLICIES
-from lattice.detectors.registry import all_detectors
-from lattice.emitters import cbom_emitter, markdown_emitter, sarif_emitter
-from lattice.mcp import Server
+from pqsift.cli import main
+from pqsift.core.deadlines import MANDATES, due_text, key_establishment, overdue
+from pqsift.core.engine import scan
+from pqsift.core.plan import build_plan, render_markdown
+from pqsift.core.policy import POLICIES
+from pqsift.detectors.registry import all_detectors
+from pqsift.emitters import cbom_emitter, markdown_emitter, sarif_emitter
+from pqsift.mcp import Server
 
 SSHD = "KexAlgorithms mlkem768x25519-sha256,curve25519-sha256\nHostKeyAlgorithms ssh-ed25519\n"
 
@@ -126,7 +126,7 @@ def test_baseline_gates_only_what_is_new(repo, tmp_path):
 
 
 def test_accepted_findings_do_not_count_as_resolved(repo, tmp_path):
-    (repo / "lattice.toml").write_text(
+    (repo / "pqsift.toml").write_text(
         '[[accept]]\nalgorithm = "MD5"\nreason = "cache key"\n', encoding="utf-8"
     )
     out = tmp_path / "o"
@@ -168,7 +168,7 @@ def test_reports_carry_deadlines_and_stable_identity(repo):
     first = _scan(repo)
     doc = json.loads(cbom_emitter.emit(first))
     ecdh = next(c for c in doc["components"] if c["name"] == "ECDH")
-    assert {"name": "lattice:deadline", "value": "2035-12-31"} in ecdh["properties"]
+    assert {"name": "pqsift:deadline", "value": "2035-12-31"} in ecdh["properties"]
     assert ecdh["cryptoProperties"]["algorithmProperties"]["nistQuantumSecurityLevel"] == 0
     refs = [c["bom-ref"] for c in doc["components"]]
     assert len(refs) == len(set(refs))
@@ -176,7 +176,7 @@ def test_reports_carry_deadlines_and_stable_identity(repo):
 
     def prints(root):
         run = json.loads(sarif_emitter.emit(_scan(root)))["runs"][0]
-        return {r["partialFingerprints"]["latticeFinding/v1"] for r in run["results"]}
+        return {r["partialFingerprints"]["pqsiftFinding/v1"] for r in run["results"]}
 
     before = prints(repo)
     (repo / "app.py").write_text("\n\n\nimport hashlib\nhashlib.md5(b'x')\n", encoding="utf-8")

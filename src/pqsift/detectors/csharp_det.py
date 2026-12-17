@@ -13,14 +13,14 @@ import re
 from collections.abc import Iterable
 from pathlib import PurePath
 
-from lattice.core.models import CryptoAsset, Family
-from lattice.detectors.base import Detector, Reporter, rsa_usage
-from lattice.detectors.source import Source
-from lattice.rules.names import Parsed, canonical_curve, canonical_digest, parse
+from pqsift.core.models import CryptoAsset, Family
+from pqsift.detectors.base import Detector, Reporter, rsa_usage
+from pqsift.detectors.source import Source
+from pqsift.rules.names import Parsed, canonical_curve, canonical_digest, parse
 
 _SIG, _KEX, _HASH, _MAC = Family.SIGNATURE, Family.KEY_EXCHANGE, Family.HASH, Family.MAC
 
-_TYPES: dict[str, Parsed] = {
+TYPES: dict[str, Parsed] = {
     "MD5": Parsed("MD5", _HASH),
     "SHA1": Parsed("SHA-1", _HASH),
     "SHA256": Parsed("SHA-256", _HASH),
@@ -52,7 +52,7 @@ _TYPES: dict[str, Parsed] = {
     "MLDsa": Parsed("ML-DSA", _SIG),
     "SlhDsa": Parsed("SLH-DSA", _SIG),
 }
-_NAMES = "|".join(sorted(_TYPES, key=len, reverse=True))
+_NAMES = "|".join(sorted(TYPES, key=len, reverse=True))
 _STATIC = re.compile(
     rf"\b({_NAMES})(?:CryptoServiceProvider|Managed|Cng|OpenSsl)?\s*\.\s*"
     r"(Create|HashData|HashDataAsync|TryHashData|Pbkdf2|GenerateKey|DeriveKey|Extract|Expand"
@@ -63,6 +63,16 @@ _CIPHER_MODE = re.compile(r"\bCipherMode\.(ECB|CBC|CFB|OFB|CTS)\b")
 _KEY_SIZE = re.compile(r"\.\s*KeySize\s*=\s*([\w.]+)|\bKeySize\s*=\s*([\w.]+)")
 _NAMED_CURVE = re.compile(r"\bNamedCurves\s*\.\s*(\w+)")
 _HASH_NAME = re.compile(r"\bHashAlgorithmName\s*\.\s*(MD5|SHA1|SHA256|SHA384|SHA512|SHA3_\d+)\b")
+#: APIs that take the hash as an argument
+_HASH_TAKER = re.compile(
+    r"\b(IncrementalHash\s*\.\s*Create(?:HMAC|Hash)|CryptographicOperations\s*\.\s*"
+    r"(?:HashData|HmacData)(?:Async)?|KeyDerivation\s*\.\s*Pbkdf2)\s*\("
+)
+_NEW_HASH_NAME = re.compile(r"\bnew\s+HashAlgorithmName\s*\(")
+_PRF = re.compile(r"\bKeyDerivationPrf\s*\.\s*HMAC(SHA\d+)")
+#: ``Func<HashAlgorithm> f = MD5.Create;``
+_METHOD_GROUP = re.compile(rf"\b({_NAMES})\s*\.\s*(?:Create|HashData|TryHashData)\b(?!\s*[(.])")
+_FRIENDLY_CURVE = re.compile(r"\bECCurve\s*\.\s*CreateFrom(?:FriendlyName|Value|OidValue)\s*\(")
 _PARAMETER_SET = re.compile(r"\b(?:MLKem|MLDsa|SlhDsa)Algorithm\s*\.\s*(\w+)")
 _FROM_NAME = re.compile(
     r"\b(?:CryptoConfig|HashAlgorithm|SymmetricAlgorithm|AsymmetricAlgorithm|KeyedHashAlgorithm)"
@@ -119,7 +129,7 @@ class CSharpDetector(Detector):
         return out.assets
 
     def _type(self, src: Source, out: Reporter, m: re.Match[str]) -> None:
-        parsed = _TYPES[m.group(1)]
+        parsed = TYPES[m.group(1)]
         args = src.arguments(m.end() - 1)
         family, mode, curve = parsed.family, parsed.mode, parsed.curve
         size, digest, parameter_set = parsed.key_size, parsed.digest, parsed.parameter_set
@@ -160,6 +170,30 @@ class CSharpDetector(Detector):
         )
 
     @staticmethod
+    def _hash_takers(src: Source, out: Reporter) -> None:
+        for m in _HASH_TAKER.finditer(src.tokens):
+            text = ", ".join(src.arguments(m.end() - 1))
+            named = _HASH_NAME.search(text) or _PRF.search(text)
+            created = _NEW_HASH_NAME.search(text)
+            names = [named.group(1)] if named else []
+            if created:
+                names = src.strings(text[created.end() :].split(")")[0], m.start())
+            for parsed in parse(names[0]) if len(names) == 1 else []:
+                digest = parsed.parameter_set or parsed.algorithm
+                if "Pbkdf2" in m.group(1):
+                    out.add(src.line_of(m.start()), "PBKDF2", family=Family.KDF, digest=digest)
+                elif "Hm" in m.group(1) or "HMAC" in m.group(1):
+                    out.add(src.line_of(m.start()), "HMAC", family=_MAC, digest=digest)
+                else:
+                    out.add(src.line_of(m.start()), parsed)
+        for m in _NEW_HASH_NAME.finditer(src.code):
+            args = src.arguments(m.end() - 1)
+            for name in src.strings(args[0], m.start()) if args else []:
+                for parsed in parse(name):
+                    if parsed.family == _HASH:
+                        out.add(src.line_of(m.start()), parsed)
+
+    @staticmethod
     def _file_key_size(src: Source) -> int | None:
         sizes = {
             src.integer(m.group(1) or m.group(2), m.start()) for m in _KEY_SIZE.finditer(src.tokens)
@@ -172,6 +206,16 @@ class CSharpDetector(Detector):
             for name in src.strings(args[0], m.start()) if args else []:
                 for parsed in parse(name.rsplit(".", 1)[-1]):
                     out.add(src.line_of(m.start()), parsed)
+        for m in _METHOD_GROUP.finditer(src.tokens):
+            note = "method handed over without being called here"
+            out.add(src.line_of(m.start()), TYPES[m.group(1)], note=note)
+        self._hash_takers(src, out)
+        for m in _FRIENDLY_CURVE.finditer(src.code):
+            args = src.arguments(m.end() - 1)
+            for name in src.strings(args[0], m.start()) if args else []:
+                curve = canonical_curve(name)
+                if curve:
+                    out.add(src.line_of(m.start()), "ECDSA", curve=curve)
         for m in _HASH_NAME.finditer(src.tokens):
             # Only weak digests handed to a signature are findings of their own.
             before = src.tokens[max(0, m.start() - _HASH_STATEMENT_WINDOW) : m.start()]

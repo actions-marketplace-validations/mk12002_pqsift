@@ -1,7 +1,7 @@
-"""Optional scan defaults from ``lattice.toml``'s ``[scan]`` table.
+"""Optional scan defaults from ``pqsift.toml``'s ``[scan]`` table.
 
 Teams re-pass the same ``--exclude``/``--languages``/``--fail-on`` flags in
-every CI job. A ``[scan]`` table in the project's ``lattice.toml`` (the same
+every CI job. A ``[scan]`` table in the project's ``pqsift.toml`` (the same
 file that holds acceptances, see ``suppress.py``) lets those defaults live in
 the repo instead. Explicit CLI flags always win over the file; the file wins
 over the built-in defaults.
@@ -24,7 +24,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lattice.core.suppress import ACCEPT_FILENAME
+from pqsift.core.suppress import ACCEPT_FILENAME, settings_file
 
 _VALID_LANGUAGES = frozenset(
     {
@@ -42,6 +42,8 @@ _VALID_LANGUAGES = frozenset(
         "infra",
         "deps",
         "qkd",
+        "primitives",
+        "binary",
     }
 )
 _VALID_FAIL_ON = frozenset({"P0", "P1", "P2", "P3"})
@@ -58,12 +60,12 @@ class ScanConfig:
 
 
 def load_scan_config(root: Path) -> tuple[ScanConfig, list[str]]:
-    """Load the ``[scan]`` table from ``<root>/lattice.toml``.
+    """Load the ``[scan]`` table from ``<root>/pqsift.toml``.
 
     Returns ``(config, warnings)``. A missing file or missing ``[scan]``
     table yields an empty config with no warnings.
     """
-    path = root / ACCEPT_FILENAME
+    path = settings_file(root)
     if not path.is_file():
         return ScanConfig(), []
     try:

@@ -1,5 +1,5 @@
-# Example: scan pull requests with Lattice.
-# Copy to .github/workflows/lattice.yml in your repository.
+# Example: scan pull requests with pqsift.
+# Copy to .github/workflows/pqsift.yml in your repository.
 #
 # On a pull request only findings the change introduces can fail the job, so an
 # existing backlog does not block anyone. Set new-only: "false" to be strict.
@@ -16,11 +16,11 @@ permissions:
   security-events: write     # for upload-sarif
 
 jobs:
-  lattice:
+  pqsift:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mk12002/Lattice@v0.5.0
+      - uses: mk12002/pqsift@v0.5.0
         with:
           fail-on: ${{ github.event_name == 'pull_request' && 'P0' || '' }}
           comment: true
