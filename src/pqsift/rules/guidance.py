@@ -7,14 +7,14 @@ stored data need a plan of their own.
 
 from __future__ import annotations
 
-from pqsift.core.models import ClassicalStatus, Family, Finding, QuantumStatus
+from pqsift.core.models import ClassicalStatus, Family, Finding, Priority, QuantumStatus
 from pqsift.rules.algorithms import lookup
 
 #: step -> (title, why it comes in this order)
 STEPS: dict[str, tuple[str, str]] = {
     "broken": (
         "Replace cryptography that is unsafe today",
-        "These are exploitable now, with or without a quantum computer.",
+        "These count as broken today, with or without a quantum computer.",
     ),
     "key-establishment": (
         "Move key establishment to ML-KEM, starting with hybrids",
@@ -113,9 +113,21 @@ def example_for(step: str, detector: str) -> str | None:
     return _EXAMPLES.get((step, _SAME_AS.get(detector, detector)))
 
 
+def subject_of(finding: Finding) -> str:
+    """What needs changing: the algorithm, or only its mode (AES is fine, AES in ECB mode is not)."""
+    asset = finding.asset
+    if asset.mode in ("ECB", "CBC") and finding.assessment.priority != Priority.NONE:
+        return f"{asset.algorithm} in {asset.mode} mode"
+    if asset.password_use:
+        return f"{asset.algorithm} on a password"
+    return asset.algorithm
+
+
 def replacement_for(finding: Finding) -> str | None:
     """Migration target, adjusted to how the algorithm is used; None if nothing to do."""
     asset = finding.asset
+    if asset.password_use:
+        return "Argon2id, scrypt or bcrypt for stored passwords"
     if finding.assessment.classical_status == ClassicalStatus.WEAK_PARAMETERS:
         larger = "P-256 or larger" if asset.curve else "3072 bits"
         target = _quantum_safe(finding)

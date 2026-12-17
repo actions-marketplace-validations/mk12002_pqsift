@@ -11,6 +11,9 @@ Contract:
     pqsift diff <baseline.json> <current.json> [--fail-on-new P0|P1|P2|P3]
                         [--format text|json] [--out FILE]
     pqsift trend <cbom.json>...
+    pqsift review <path> [--provider NAME] [--model NAME] [--base-url URL]
+                        [--list-models] [--show] [--limit N] [--include-tests]
+                        [--format md|json] [--out FILE]
     pqsift mcp [--root DIR]
     pqsift rules list
     pqsift version
@@ -26,12 +29,20 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
+import re
 import sys
+from collections import Counter
 from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pqsift import __version__
-from pqsift.core.models import CBOM
+from pqsift.core.models import CBOM, Priority
+from pqsift.core.text import printable
+
+if TYPE_CHECKING:
+    from pqsift.core.diff import DiffResult
 
 _FORMATS = ("cbom", "html", "sarif", "md", "all")
 _OUTPUT_FILES = {
@@ -186,6 +197,41 @@ def build_parser() -> argparse.ArgumentParser:
         "--root", default=".", metavar="DIR", help="only this directory can be scanned"
     )
 
+    review_parser = sub.add_parser(
+        "review",
+        help="ask a language model of your choice what each finding is used for (uses the network)",
+        description="Sends short code excerpts around the most urgent findings to the provider you "
+        "choose and prints its opinion. Keys are read from environment variables. This is the "
+        "only command that uses the network.",
+    )
+    review_parser.add_argument("path", nargs="?", default=".", help="file or directory to scan")
+    review_parser.add_argument(
+        "--provider",
+        metavar="NAME",
+        help="openai, anthropic, gemini, openrouter, azure, ollama or custom "
+        "(default: $PQSIFT_AI_PROVIDER, or the only one you have a key for)",
+    )
+    review_parser.add_argument(
+        "--model", help="model name at that provider (default: $PQSIFT_AI_MODEL)"
+    )
+    review_parser.add_argument(
+        "--base-url", metavar="URL", help="address of an OpenAI-compatible service"
+    )
+    review_parser.add_argument(
+        "--list-models", action="store_true", help="list the models your key can use"
+    )
+    review_parser.add_argument(
+        "--show", action="store_true", help="print what would be sent, and send nothing"
+    )
+    review_parser.add_argument(
+        "--limit", type=int, default=20, metavar="N", help="findings to review (default: 20)"
+    )
+    review_parser.add_argument(
+        "--include-tests", action="store_true", help="also review findings in tests"
+    )
+    review_parser.add_argument("--format", choices=["md", "json"], default="md")
+    review_parser.add_argument("--out", metavar="FILE", help="write to FILE instead of stdout")
+
     rules_parser = sub.add_parser("rules", help="knowledge-base commands")
     rules_sub = rules_parser.add_subparsers(dest="rules_command")
     rules_sub.add_parser("list", help="print the algorithm knowledge base as a table")
@@ -194,7 +240,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-_COMMANDS = frozenset({"scan", "diff", "plan", "trend", "mcp", "rules", "version"})
+_COMMANDS = frozenset({"scan", "diff", "plan", "trend", "mcp", "review", "rules", "version"})
 
 
 def _with_default_command(argv: list[str]) -> list[str]:
@@ -230,6 +276,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run_diff(args)
     if args.command == "plan":
         return _run_plan(args)
+    if args.command == "review":
+        return _run_review(args)
     if args.command == "trend":
         return _run_trend(args)
     if args.command == "mcp":
@@ -241,16 +289,12 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def _run_plan(args: argparse.Namespace) -> int:
+def _scan_with_config(target: Path) -> CBOM:
+    """Scan with the settings in pqsift.toml, for commands without scan options."""
     from pqsift.core.config import load_scan_config
     from pqsift.core.engine import DEFAULT_MAX_FILE_BYTES, scan
-    from pqsift.core.plan import render_json, render_markdown
     from pqsift.detectors.registry import detectors_for
 
-    target = Path(args.path)
-    if not target.exists():
-        print(f"error: path not found: {target}", file=sys.stderr)
-        return 2
     config, warnings = load_scan_config(target if target.is_dir() else target.parent)
     cbom = scan(
         target,
@@ -258,11 +302,73 @@ def _run_plan(args: argparse.Namespace) -> int:
         exclude=tuple(config.exclude),
         max_bytes=config.max_file_bytes or DEFAULT_MAX_FILE_BYTES,
     )
-    cbom.mandate = args.mandate
     for warning in [*cbom.stats.warnings, *warnings]:
-        print(f"warning: {warning}", file=sys.stderr)
+        print(f"warning: {printable(warning)}", file=sys.stderr)
+    return cbom
+
+
+def _run_plan(args: argparse.Namespace) -> int:
+    from pqsift.core.plan import render_json, render_markdown
+
+    target = Path(args.path)
+    if not target.exists():
+        print(f"error: path not found: {target}", file=sys.stderr)
+        return 2
+    cbom = _scan_with_config(target)
+    cbom.mandate = args.mandate
     _write_or_print(render_json(cbom) if args.format == "json" else render_markdown(cbom), args.out)
     return 0
+
+
+def _run_review(args: argparse.Namespace) -> int:
+    from pqsift.ai import provider as ai
+    from pqsift.ai import review
+    from pqsift.core.text import in_tests
+
+    target = Path(args.path)
+    if not target.exists():
+        print(f"error: path not found: {target}", file=sys.stderr)
+        return 2
+    try:
+        if args.show:
+            service, model = None, ""
+        else:
+            service = ai.choose(args.provider, args.base_url, os.environ)
+            if args.list_models:
+                print("\n".join(printable(m) for m in ai.models(service)))
+                return 0
+            model = args.model or os.environ.get("PQSIFT_AI_MODEL", "")
+            if not model:
+                raise ai.AiError("choose a model with --model; --list-models shows yours")
+        cbom = _scan_with_config(target)
+        items = review.select(
+            cbom, target, max(args.limit, 0),
+            lambda f: not args.include_tests and in_tests(f.asset.file_path),
+        )  # fmt: skip
+        questions = review.questions(items)
+        if service is None:
+            print("\n".join(["# instructions", review.INSTRUCTIONS, "", "# questions", *questions]))
+            return 0
+        if not items:
+            print("nothing to review: no urgent findings with source code")
+            return 0
+        size = sum(len(q.encode()) for q in questions)
+        print(
+            f"sending {len(items)} code excerpts ({size // 1000 + 1} KB, {len(questions)} requests) "
+            f"to {printable(service.host)}, model {printable(model)}",
+            file=sys.stderr,
+        )
+        answers: dict[int, review.Answer] = {}
+        for number, question in enumerate(questions, 1):
+            reply = ai.ask(service, model, review.INSTRUCTIONS, question)
+            answers |= review.read_answers(reply, {i.number for i in items})
+            print(f"  {number}/{len(questions)} answered", file=sys.stderr)
+    except ai.AiError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    render = review.render_json if args.format == "json" else review.render_markdown
+    _write_or_print(render(items, answers, model), args.out)
+    return 0 if answers else 2
 
 
 def _run_trend(args: argparse.Namespace) -> int:
@@ -283,14 +389,33 @@ def _write_or_print(text: str, out: str | None) -> None:
         sys.stdout.write(text)
         return
     path = Path(out)
+    if path.is_symlink():
+        raise SystemExit(f"error: {path} is a symbolic link; remove it or choose another --out")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {path}")
 
 
+def _planted_link(target: Path, out_dir: Path, names: list[str]) -> Path | None:
+    """A link in the way of the report.
+
+    A project can contain ``pqsift-report`` or a file in it as a link to somewhere
+    else, so that scanning it would overwrite a file outside of it.
+    """
+    for name in names:
+        if (out_dir / name).is_symlink():
+            return out_dir / name
+    root = Path(os.path.abspath(target))
+    folder = Path(os.path.abspath(out_dir))
+    while folder != root and root in folder.parents:
+        if folder.is_symlink():
+            return folder
+        folder = folder.parent
+    return None
+
+
 def _run_diff(args: argparse.Namespace) -> int:
     from pqsift.core.diff import CbomLoadError, diff, render_json, render_text
-    from pqsift.core.models import Priority
 
     try:
         result = diff(Path(args.baseline), Path(args.current))
@@ -305,6 +430,7 @@ def _run_diff(args: argparse.Namespace) -> int:
                 f"drift gate: {regressions} new finding(s) at or above {args.fail_on_new}",
                 file=sys.stderr,
             )
+            _print_new(result, Priority(args.fail_on_new))
             return 1
     return 0
 
@@ -314,7 +440,6 @@ def _run_scan(args: argparse.Namespace) -> int:
     from pqsift.core.deadlines import MANDATES, overdue
     from pqsift.core.diff import CbomLoadError, diff_scan
     from pqsift.core.engine import DEFAULT_MAX_FILE_BYTES, scan
-    from pqsift.core.models import Priority
     from pqsift.detectors.registry import detectors_for
     from pqsift.emitters import cbom_emitter, html_emitter, markdown_emitter, sarif_emitter
 
@@ -373,7 +498,6 @@ def _run_scan(args: argparse.Namespace) -> int:
             return 2
 
     out_dir = Path(args.out)
-    out_dir.mkdir(parents=True, exist_ok=True)
     emitters = {
         "cbom": cbom_emitter.emit,
         "html": html_emitter.emit,
@@ -381,6 +505,15 @@ def _run_scan(args: argparse.Namespace) -> int:
         "md": lambda scanned: markdown_emitter.emit(scanned, drift),
     }
     selected = list(emitters) if args.format == "all" else [args.format]
+    linked = _planted_link(target, out_dir, [_OUTPUT_FILES[fmt] for fmt in selected])
+    if linked is not None:
+        print(
+            f"error: {printable(linked)} is a symbolic link, and the report would be written to "
+            "where it points. Remove it or choose another --out.",
+            file=sys.stderr,
+        )
+        return 2
+    out_dir.mkdir(parents=True, exist_ok=True)
     for fmt in selected:
         out_file = out_dir / _OUTPUT_FILES[fmt]
         out_file.write_text(emitters[fmt](cbom), encoding="utf-8", newline="\n")
@@ -390,7 +523,7 @@ def _run_scan(args: argparse.Namespace) -> int:
     if not args.quiet:
         _print_summary(cbom)
     for warning in cbom.stats.warnings:
-        print(f"warning: {warning}", file=sys.stderr)
+        print(f"warning: {printable(warning)}", file=sys.stderr)
 
     exit_code = 0
     if args.policy:
@@ -404,7 +537,7 @@ def _run_scan(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             for violation in violations:
-                print(f"  - {violation.message}", file=sys.stderr)
+                print(f"  - {printable(violation.message)}", file=sys.stderr)
             print(f"  note: {policy.caveat}", file=sys.stderr)
             exit_code = 1
         elif not args.quiet:
@@ -427,6 +560,7 @@ def _run_scan(args: argparse.Namespace) -> int:
         fresh = drift.new_at_or_above(Priority(fail_on))
         if fresh:
             print(f"fail-on gate: {fresh} new finding(s) at or above {fail_on}", file=sys.stderr)
+            _print_new(drift, Priority(fail_on))
             exit_code = 1
     elif fail_on:
         threshold = Priority(fail_on).rank
@@ -444,9 +578,53 @@ def _run_scan(args: argparse.Namespace) -> int:
     return exit_code
 
 
+def _print_new(drift: DiffResult, threshold: Priority) -> None:
+    """Name what tripped a gate, so that nobody has to open a report to see it."""
+    new = drift.worst(threshold)
+    for (algorithm, location, priority), count in new[:10]:
+        times = f" ({count} times)" if count > 1 else ""
+        print(printable(f"  + {priority} {algorithm} in {location}{times}"), file=sys.stderr)
+    if len(new) > 10:
+        print(f"  ... and {len(new) - 10} more", file=sys.stderr)
+
+
+def _print_first_steps(cbom: CBOM) -> None:
+    """The five most urgent algorithms, each on one line."""
+    from pqsift.core.text import in_tests
+    from pqsift.rules.guidance import replacement_for, subject_of
+
+    answers: dict[tuple[int, str], Counter[str]] = {}
+    tests: Counter[tuple[int, str]] = Counter()
+    for f in cbom.sorted_findings():
+        if f.accepted_reason is None and f.assessment.priority != Priority.NONE:
+            name = "TLS suites" if f.asset.algorithm.startswith("TLS_") else subject_of(f)
+            key = (f.assessment.priority.rank, name)
+            answer = re.sub(r" \([^)]*\)", "", replacement_for(f) or "-")
+            answers.setdefault(key, Counter())[answer] += 1
+            tests[key] += in_tests(f.asset.file_path)
+    ranked = sorted(
+        answers,
+        key=lambda key: (
+            key[0],
+            "password" not in key[1],
+            tests[key] - answers[key].total(),
+            key[1],
+        ),
+    )[:5]
+    if not ranked:
+        return
+    print("what to change first:")
+    width = max(len(name) for _, name in ranked)
+    for rank, name in ranked:
+        count = answers[rank, name].total()
+        answer = answers[rank, name].most_common(1)[0][0]
+        where = f"{count} place{'s' if count != 1 else ''}"
+        note = f"  ({tests[rank, name]} in tests)" if tests[rank, name] else ""
+        print(f"  P{rank}  {name:<{width}}  {where:>11}  ->  {answer}{note}")
+
+
 def _print_summary(cbom: CBOM) -> None:
     from pqsift.core.deadlines import key_establishment
-    from pqsift.core.models import Priority
     from pqsift.core.severity import readiness_score
 
     counts = cbom.priority_counts()
@@ -467,11 +645,12 @@ def _print_summary(cbom: CBOM) -> None:
             f"({kex.vulnerable} quantum-vulnerable, {kex.hybrid} hybrid, "
             f"{kex.post_quantum} post-quantum)"
         )
+    _print_first_steps(cbom)
     if cbom.stats.skipped_reasons:
         shown = cbom.stats.skipped_reasons[:10]
-        print(f"skipped files ({len(cbom.stats.skipped_reasons)} total):", file=sys.stderr)
+        print(f"not read ({len(cbom.stats.skipped_reasons)}):", file=sys.stderr)
         for reason in shown:
-            print(f"  - {reason}", file=sys.stderr)
+            print(f"  - {printable(reason)}", file=sys.stderr)
         if len(cbom.stats.skipped_reasons) > len(shown):
             print("  - ...", file=sys.stderr)
 

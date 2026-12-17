@@ -30,8 +30,8 @@ def test_rust_fixture():
             ("MD5", None, Priority.P0),
             ("AES-128", "ECB", Priority.P0),
             ("RSA", None, Priority.P0),
-            ("AES", "GCM", Priority.NONE),  # crate use: key size honestly unknown
-            ("CHACHA20", None, Priority.NONE),
+            ("AES-256", "GCM", Priority.NONE),
+            ("CHACHA20", "POLY1305", Priority.NONE),
         ]
     )
     assert _classified(RustDetector(), "rust/crypto_usage.rs") == expected

@@ -1,78 +1,67 @@
 # Releasing pqsift
 
-The release pipeline is automated, but the **first PyPI publish requires one-time
-maintainer setup** that no automation can do for you (it needs your PyPI account). This
-document is the exact checklist.
+For the first release, including the one-time setup of PyPI and GitHub, follow the
+[publishing playbook](https://github.com/mk12002/pqsift/blob/main/DISTRIBUTION.md). This page is the
+short version for every release after it.
 
-## Versioning
+## Version numbers
 
-pqsift uses semantic-ish versioning. The version lives in **two places that must match**:
-`pyproject.toml` (`version = "..."`) and `src/pqsift/__init__.py` (`__version__`). Also update
-`CITATION.cff` and the `@vX.Y.Z` / `rev:` examples in `README.md` and `docs/`. `pqsift
-version`, the CBOM `metadata.tools`, and the SARIF driver all read the latter, so a release
-must bump both and update `CHANGELOG.md`.
+While the version starts with 0, a new minor version (0.6.0) may change options, scores or output, and
+the changelog says how. A patch version (0.5.1) only fixes things.
 
-## Cutting a release (routine)
+The version is in four files, and a test fails if they differ: `pyproject.toml`,
+`src/pqsift/__init__.py`, `CITATION.cff` and `server.json`. The examples with `@vX.Y.Z` or `rev:` in
+the README and in `docs/` have to follow.
 
-```bash
-# 1. bump version in pyproject.toml AND src/pqsift/__init__.py, and update CHANGELOG.md
-# 2. verify locally
-pip install -e ".[dev]"
-ruff check . && ruff format --check . && mypy src/pqsift && pytest
-python -m build && twine check dist/*      # packaging is valid
+## Steps
 
-# 3. tag and push — this triggers .github/workflows/release.yml
-git tag v0.5.0
-git push origin v0.5.0
-```
+1. Raise the version in the four files and the examples. Update `date-released` in `CITATION.cff`.
+2. Date the section in `CHANGELOG.md`.
+3. Write the release text in `.github/releases/vX.Y.Z.md`. The release stops without it.
+4. Run the checks:
 
-The `release` workflow then: runs the test gate, builds the sdist+wheel, `twine check`s them,
-creates a GitHub Release with generated notes and the artifacts attached, pushes a container image
-to `ghcr.io/mk12002/pqsift` (new packages start private: make it public once in the package
-settings), and (if PyPI is set
-up, below) publishes to PyPI.
+    ```bash
+    ruff check . && ruff format --check . && mypy src/pqsift && pytest
+    mkdocs build --strict
+    python -m build && twine check --strict dist/*
+    ```
 
-## One-time PyPI setup (maintainer action — cannot be automated here)
+5. Install the wheel in a fresh environment. An editable install hides packaging mistakes.
 
-pqsift is **not yet on PyPI**. The name is the same everywhere: package, import and command. On
-17 December 2026 `pqsift` was free on PyPI, TestPyPI, npm, crates.io and Homebrew, and no GitHub
-repository had it. A name is only yours after the first upload, so do this soon.
+    ```bash
+    python -m venv ../fresh && ../fresh/bin/pip install dist/pqsift-*.whl
+    ../fresh/bin/pqsift version
+    ```
 
-1. **Rename the GitHub repository** to `pqsift` (Settings → General). Every link in this project
-   already uses the new address, so do this before pushing. Then, in each local clone:
-   `git remote set-url origin https://github.com/mk12002/pqsift.git`. GitHub redirects the old
-   repository address; the documentation site moves to `https://mk12002.github.io/pqsift/` without
-   a redirect.
-2. **Create the project on PyPI** — either upload once manually with an API token, or create a
-   "pending" Trusted Publisher (recommended, no long-lived token):
-   - PyPI → your account → *Publishing* → *Add a pending publisher*
-   - Owner: `mk12002`, Repository: `pqsift`, Workflow: `release.yml`, Environment: `pypi`
-3. **Create the `pypi` GitHub Environment** in repo Settings → Environments (the `pypi` job in
-   `release.yml` targets it). Optionally add required reviewers as a release approval gate.
-4. **Tag a release** (routine steps above). The `pypi` job publishes via OIDC trusted
-   publishing — no secrets stored in the repo.
+6. Merge through a pull request, then tag the result on `main`:
 
-### Verifying on TestPyPI first (optional but recommended)
+    ```bash
+    git tag vX.Y.Z
+    git push origin vX.Y.Z
+    ```
 
-```bash
-python -m build
-twine upload --repository testpypi dist/*
-pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple pqsift
-pqsift version
-```
+7. Approve the upload: **Actions** → `release` → **Review deployments**.
 
-## Fresh-environment install check (every release)
+## What the workflow does
 
-Editable installs hide packaging bugs. Before announcing a release, verify a clean install:
+`.github/workflows/release.yml` works in this order, so nothing is public before PyPI has accepted
+the files:
+
+1. **Build.** It checks that the tag, the version and the release text agree, runs the tests, builds
+   the package and signs a record of where it was built.
+2. **PyPI**, through trusted publishing. No token is stored anywhere.
+3. **GitHub release**, with the text from `.github/releases/` and the files attached.
+4. **Container image**, at `ghcr.io/mk12002/pqsift`.
+
+Anyone can check that a file came from this workflow:
 
 ```bash
-python -m venv /tmp/fresh && /tmp/fresh/bin/pip install dist/pqsift-*.whl
-/tmp/fresh/bin/pqsift version
-/tmp/fresh/bin/pqsift scan <somewhere> --format cbom --out /tmp/r
+gh attestation verify pqsift-X.Y.Z-py3-none-any.whl --repo mk12002/pqsift
 ```
 
-## Docs site
+A version number can be used only once on PyPI. If a release is broken, yank it there and publish the
+next patch version.
 
-Pushing docs changes to `main` triggers `.github/workflows/docs.yml`, which builds the MkDocs
-site and deploys to GitHub Pages — **once you enable Pages** (Settings → Pages → Source:
-"GitHub Actions").
+## The website
+
+A change under `docs/` on `main` rebuilds <https://mk12002.github.io/pqsift/>.

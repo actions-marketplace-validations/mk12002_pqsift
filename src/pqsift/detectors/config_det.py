@@ -146,7 +146,7 @@ _PASTED_PEM = re.compile(
     r"-----BEGIN (?P<label>[A-Z0-9 ]{5,40})-----(?P<body>(?:(?!-----).){60,20000})-----END (?P=label)-----",
     re.DOTALL,
 )
-_LITERAL_JOIN = re.compile(r"\\+[nr]|[\"'`]\s*[+.,&_\\]?\s*(?:vbCrLf)?\s*[\"'`]|\s+")
+_LITERAL_JOIN = re.compile(r"(?<!\\)\\+[nr]|[\"'`]\s*+[+.,&_\\]?\s*+(?:vbCrLf)?\s*+[\"'`]|\s+")
 
 #: algorithms named outside the encrypted part of a keystore or key
 _PROTECTION_OIDS: dict[str, tuple[str, int | None, str | None, Family | None, str | None]] = {

@@ -39,6 +39,8 @@ pull-request checks that judge only what a change adds. A serious program could 
 fast, prioritized, gate-able source inventory. The full comparison — including where the
 alternatives are stronger — is in [COMPARISON.md](COMPARISON.md).
 
+The evidence to bring along is the [proof page](PROOF.md).
+
 ## Responsible disclosure at scale
 
 If a pqsift scan of a public project surfaces something genuinely serious, follow

@@ -12,7 +12,8 @@ from pqsift.core.deadlines import MANDATES, due_text, key_establishment
 from pqsift.core.diff import DiffResult
 from pqsift.core.models import CBOM, Priority
 from pqsift.core.severity import readiness_score
-from pqsift.rules.guidance import replacement_for
+from pqsift.core.text import printable
+from pqsift.rules.guidance import replacement_for, subject_of
 
 #: lets a bot find and update its own earlier comment
 MARKER = "<!-- pqsift-summary -->"
@@ -20,7 +21,7 @@ _MAX_ROWS = 20
 
 
 def _code(text: str) -> str:
-    cleaned = " ".join(str(text).split()).replace("`", "'").replace("|", "/")
+    cleaned = printable(" ".join(str(text).split())).replace("`", "'").replace("|", "/")
     return f"`{cleaned}`"
 
 
@@ -77,7 +78,7 @@ def emit(cbom: CBOM, drift: DiffResult | None = None) -> str:
         for f in urgent[:_MAX_ROWS]:
             where = _code(f"{f.asset.file_path}:{f.asset.line_number}")
             lines.append(
-                f"| {f.assessment.priority.value} | {_code(f.asset.algorithm)} | {where} "
+                f"| {f.assessment.priority.value} | {_code(subject_of(f))} | {where} "
                 f"| {due_text(f, mandate) or '-'} | {replacement_for(f) or '-'} |"
             )
         if len(urgent) > _MAX_ROWS:

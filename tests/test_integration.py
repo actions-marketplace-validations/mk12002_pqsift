@@ -139,6 +139,12 @@ def test_names_and_versions_agree_everywhere():
     assert meta["name"] == "pqsift" and meta["scripts"] == {"pqsift": "pqsift.cli:main"}
     assert meta["version"] == pqsift.__version__ and meta["dependencies"] == []
     assert f"version: {meta['version']}" in (ROOT / "CITATION.cff").read_text("utf-8")
+    server = json.loads((ROOT / "server.json").read_text("utf-8"))
+    assert {server["version"], server["packages"][0]["version"]} == {meta["version"]}
+    # the MCP registry looks for this line in the README on PyPI
+    assert f"<!-- mcp-name: {server['name']} -->" in (ROOT / "README.md").read_text("utf-8")
+    # the release workflow refuses to publish without its text
+    assert (ROOT / ".github" / "releases" / f"v{meta['version']}.md").stat().st_size > 0
 
 
 @pytest.mark.skipif(os.name == "nt" or not shutil.which("git"), reason="needs bash and git")

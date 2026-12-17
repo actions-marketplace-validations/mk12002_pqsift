@@ -26,25 +26,25 @@ _NODE_FUNCTIONS = (
     r"|pbkdf2Sync|pbkdf2|scryptSync|scrypt|hkdfSync|hkdf)"
 )
 #: also ``crypto["createHash"](`` and the ``(0, crypto.createHash)(`` that bundlers emit
-_NODE_CALL = re.compile(rf"(?<![\w$]){_NODE_FUNCTIONS}(?:[\"']\s*\])?\s*\)?\s*\(")
+_NODE_CALL = re.compile(rf"(?<![\w$]){_NODE_FUNCTIONS}(?:[\"']\s*+\])?\s*+\)?\s*+\(")
 #: ``{createHash: h}``, ``{createHash as h}`` and ``h = crypto.createHash``
 _RENAMED = re.compile(
-    rf"(?<![\w$.]){_NODE_FUNCTIONS}\s*(?::|\bas\b)\s*([A-Za-z_$][\w$]*)\s*[,}}]"
-    rf"|(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*[\w$.()\"']*?\.\s*{_NODE_FUNCTIONS}(?:\.bind\([^()]*\))?"
+    rf"(?<![\w$.]){_NODE_FUNCTIONS}\s*+(?::|\bas\b)\s*+([A-Za-z_$][\w$]*)\s*+[,}}]"
+    rf"|(?<![\w$.])([A-Za-z_$][\w$]*)\s*+=\s*+[\w$.()\"']*?\.\s*{_NODE_FUNCTIONS}(?:\.bind\([^()]*\))?"
     r"\s*(?=[;,\n)])"
 )
-_COMPUTED = re.compile(r"(?<![\w$])[\w$]+\s*\[([^\[\]\n]{3,200})\]\s*\(")
+_COMPUTED = re.compile(r"(?<![\w$])[\w$]+\s*+\[([^\[\]\n]{3,200})\]\s*+\(")
 _NODE_NAME = re.compile(_NODE_FUNCTIONS)
 _MAX_RENAMED = 40
 _SUBTLE = re.compile(
-    r"\bsubtle\s*\.\s*(encrypt|decrypt|sign|verify|generateKey|deriveKey|deriveBits|digest"
+    r"\bsubtle\s*+\.\s*+(encrypt|decrypt|sign|verify|generateKey|deriveKey|deriveBits|digest"
     r"|importKey|wrapKey|unwrapKey|encapsulateKey|encapsulateBits|decapsulateKey|decapsulateBits)"
-    r"\s*\("
+    r"\s*+\("
 )
 
 
 def _property(name: str) -> re.Pattern[str]:
-    return re.compile(rf"(?<![\w$]){name}[\"']?\s*:\s*([^,}}\n]+)")
+    return re.compile(rf"(?<![\w$]){name}[\"']?\s*+:\s*([^,}}\n]+)")
 
 
 _NAME = _property("name")
@@ -54,24 +54,28 @@ _LENGTH = _property("length")
 _HASH = _property("hash")
 _JOSE = re.compile(
     r"(?<![\w$])[\"']?(?:alg|algorithms?|keyManagementAlgorithms|contentEncryptionAlgorithms|enc)"
-    r"[\"']?\s*:\s*(\[[^\]]*\]|[\"'][^\"'\n]+[\"'])"
+    r"[\"']?\s*+:\s*+(\[[^\]]*\]|[\"'][^\"'\n]+[\"'])"
 )
 _STRING = re.compile(r"[\"'`]([^\"'`\n]+)[\"'`]")
 _IMPORT = re.compile(
-    r"(?:\brequire\s*\(\s*[\"']([^\"']+)[\"']\s*\)|\bfrom\s+[\"']([^\"']+)[\"']"
-    r"|\bimport\s*\(?\s*[\"']([^\"']+)[\"'])"
+    r"(?:\brequire\s*+\(\s*+[\"']([^\"']+)[\"']\s*+\)|\bfrom\s+[\"']([^\"']+)[\"']"
+    r"|\bimport\s*+\(?\s*+[\"']([^\"']+)[\"'])"
 )
 _CRYPTOJS = re.compile(
-    r"\bCryptoJS\s*\.\s*(MD5|SHA1|SHA224|SHA256|SHA384|SHA512|SHA3|RIPEMD160|AES|DES|TripleDES"
+    r"\bCryptoJS\s*+\.\s*+(MD5|SHA1|SHA224|SHA256|SHA384|SHA512|SHA3|RIPEMD160|AES|DES|TripleDES"
     r"|RC4|Rabbit|PBKDF2|HmacMD5|HmacSHA1|HmacSHA256|HmacSHA384|HmacSHA512)\b"
 )
-_FORGE = re.compile(r"\bforge\s*\.\s*(?:md\s*\.\s*(\w+)|pki\s*\.\s*(rsa)\s*\.\s*generateKeyPair)\b")
+_FORGE = re.compile(
+    r"\bforge\s*+\.\s*+(?:md\s*+\.\s*+(\w+)|pki\s*+\.\s*+(rsa)\s*+\.\s*+generateKeyPair)\b"
+)
 _NOBLE_PQ = re.compile(r"\b(ml_kem\d+|ml_dsa\d+|slh_dsa_\w+)\b")
-_ELLIPTIC = re.compile(r"\bnew\s+(?:elliptic\s*\.\s*)?(?:EC|ec|EdDSA|eddsa)\s*\(\s*[\"'](\w+)[\"']")
-_NODE_RSA = re.compile(r"\bnew\s+NodeRSA\s*\(")
+_ELLIPTIC = re.compile(
+    r"\bnew\s+(?:elliptic\s*+\.\s*+)?(?:EC|ec|EdDSA|eddsa)\s*+\(\s*+[\"'](\w+)[\"']"
+)
+_NODE_RSA = re.compile(r"\bnew\s+NodeRSA\s*+\(")
 _TLS_OPTION = re.compile(
     r"(?<![\w$])[\"']?(minVersion|maxVersion|secureProtocol|ciphers|ecdhCurve|groups|sigalgs)"
-    r"[\"']?\s*:\s*[\"'`]([^\"'`\n]+)[\"'`]"
+    r"[\"']?\s*+:\s*+[\"'`]([^\"'`\n]+)[\"'`]"
 )
 
 #: package name -> canonical algorithm (None = inventory as a library)
@@ -121,9 +125,12 @@ class JavaScriptDetector(Detector):
     """Detector for JavaScript and TypeScript sources."""
 
     name = "javascript"
+    quick_check = True
     learns_constants = True
 
     def applies_to(self, path: PurePath) -> bool:
+        if path.name.endswith((".d.ts", ".d.mts", ".d.cts")):
+            return False  # declarations say what could be called; they call nothing
         return path.suffix in (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts")
 
     def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
@@ -153,7 +160,7 @@ class JavaScriptDetector(Detector):
                 renamed[new_name] = m.group(1) or m.group(4)
         if renamed:
             names = "|".join(map(re.escape, sorted(renamed, key=len, reverse=True)))
-            for m in re.finditer(rf"(?<![\w$.])({names})\s*\(", src.tokens):
+            for m in re.finditer(rf"(?<![\w$.])({names})\s*+\(", src.tokens):
                 yield _Call(renamed[m.group(1)], m.start(), src.arguments(m.end() - 1))
         for m in _COMPUTED.finditer(src.code):
             for name in src.strings(m.group(1), m.start()):
@@ -287,7 +294,7 @@ class JavaScriptDetector(Detector):
     @staticmethod
     def _object(src: Source, name: str) -> str | None:
         """Text of ``const name = { ... }`` if the file defines one."""
-        m = re.search(rf"\b{re.escape(name)}\s*(?::\s*\w+\s*)?=\s*\{{", src.code)
+        m = re.search(rf"\b{re.escape(name)}\s*+(?::\s*+\w+\s*+)?=\s*+\{{", src.code)
         return "{" + ", ".join(src.arguments(m.end() - 1)) + "}" if m else None
 
     # -- library and configuration tokens -----------------------------------
@@ -316,7 +323,7 @@ class JavaScriptDetector(Detector):
             for parsed in parse(m.group(1)):
                 out.add(src.line_of(m.start()), parsed)
         for m in _NODE_RSA.finditer(src.tokens):
-            bits = re.search(r"\bb\s*:\s*(\d+)", " ".join(src.arguments(m.end() - 1)))
+            bits = re.search(r"\bb\s*+:\s*+(\d+)", " ".join(src.arguments(m.end() - 1)))
             out.add(src.line_of(m.start()), "RSA", key_size=int(bits.group(1)) if bits else None)
         for m in _TLS_OPTION.finditer(src.code):
             for value in re.split(r"[:,\s]+", m.group(2).replace("_method", "")):
@@ -329,7 +336,7 @@ class JavaScriptDetector(Detector):
         opening = src.code.find("(", m.end() - 1)
         args = src.arguments(opening) if opening >= 0 else []
         size = src.integer(args[0], m.start()) if args else None
-        bits = re.search(r"\bbits\s*:\s*(\d+)", args[0]) if args else None
+        bits = re.search(r"\bbits\s*+:\s*+(\d+)", args[0]) if args else None
         family, note = rsa_usage(src.code)
         out.add(
             src.line_of(m.start()),

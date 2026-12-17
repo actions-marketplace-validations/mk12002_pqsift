@@ -1,0 +1,45 @@
+name: Wrong or missed finding
+description: pqsift reported something that is not cryptography, or missed something that is. These reports improve it most.
+labels: ["accuracy"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What happened?
+      options:
+        - It missed cryptography
+        - It reported something that is not cryptography
+        - It found the right place but the wrong algorithm, size or priority
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: The smallest piece of code or configuration that shows it
+      description: Please leave out real keys and anything confidential. A few lines are usually enough.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: file
+    attributes:
+      label: File name or language
+      placeholder: "server.go, nginx.conf, Kotlin ..."
+    validations:
+      required: true
+  - type: input
+    id: expected
+    attributes:
+      label: What should pqsift say?
+      placeholder: "SHA-1, P0"
+    validations:
+      required: true
+  - type: input
+    id: project
+    attributes:
+      label: Public project where it happens (optional)
+      placeholder: "https://github.com/owner/project/blob/main/file#L10"
+  - type: input
+    id: version
+    attributes:
+      label: Output of `pqsift version`

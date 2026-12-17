@@ -21,11 +21,13 @@ that has the name of a command (`plan`, `diff`, ...) needs the long form.
 | `--quiet` | flag | off | no summary on screen |
 | `-v`, `--verbose` | flag | off | diagnostics on stderr |
 
-Configuration, infrastructure, keys, dependencies, QKD clients, compiled files and home-made ciphers
-are always looked at, whatever `--languages` says. `.gitignore` files are followed in full,
+Configuration, infrastructure, keys, dependencies, SSH and SASL names, QKD clients, compiled files and
+home-made ciphers are always looked at, whatever `--languages` says. `.gitignore` files are followed in full,
 including nested ones and those of the repository around the folder.
 
-Files written to `--out`: `report.html`, `cbom.json`, `findings.sarif`, `summary.md`.
+Files written to `--out`: `report.html`, `cbom.json`, `findings.sarif`, `summary.md`. The HTML report
+groups findings by algorithm: select one to see every place. The screen shows the counts, the five
+most urgent algorithms and, when a gate with `--baseline` fails, the new findings.
 
 ## `pqsift plan [path]`
 
@@ -40,6 +42,48 @@ code in the language concerned.
 | `--out FILE` | path | screen |
 
 The plan suggests; it never edits your code.
+
+## `pqsift review [path]`
+
+Asks a language model what each finding is used for. A rule sees MD5; it cannot see whether that MD5
+names a cache file or stores a password. **This is the only command that uses the network**, and it is
+off unless you run it.
+
+```bash
+export OPENAI_API_KEY=...                      # or a key from the table below
+pqsift review . --show                         # exactly what would be sent; sends nothing
+pqsift review . --list-models                  # what your key can use
+pqsift review . --model MODEL --out review.md
+pqsift review . --provider ollama --model MODEL   # on your own computer, no key
+```
+
+| `--provider` | Key | Address |
+|---|---|---|
+| `openai` | `OPENAI_API_KEY` | built in |
+| `anthropic` | `ANTHROPIC_API_KEY` | built in |
+| `gemini` | `GEMINI_API_KEY` or `GOOGLE_API_KEY` | built in |
+| `openrouter` | `OPENROUTER_API_KEY` | built in |
+| `azure` | `AZURE_OPENAI_API_KEY` | `AZURE_OPENAI_ENDPOINT`, for example `https://NAME.openai.azure.com`; `--model` is the deployment name |
+| `ollama` | none | `http://localhost:11434/v1` |
+| `custom` | `PQSIFT_AI_KEY`, if it needs one | `--base-url`: any service with the OpenAI chat format, such as Groq, Mistral, DeepSeek, vLLM or LM Studio |
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--provider` | `PQSIFT_AI_PROVIDER`, or the only one with a key | who to ask |
+| `--model` | `PQSIFT_AI_MODEL` | required; pqsift has no favourite |
+| `--base-url` | `PQSIFT_AI_BASE_URL` | another address for the provider |
+| `--limit N` | 20 | how many findings, most urgent first; five per request |
+| `--include-tests` | off | also review findings in tests |
+| `--show`, `--list-models` | | see above |
+| `--format`, `--out` | `md`, screen | `md` or `json`, and a file to write to |
+
+For every finding you get a verdict (*protects something*, *probably not a security use*, *unclear*), the
+reason, and advice. Exit code 0 means answered, 2 means an error.
+
+**The answers are opinions.** They never change a priority, a score, a gate or a CBOM. For findings the
+model thinks harmless it prints entries for `pqsift.toml`; the reason is left for you to write.
+Settings for this command are never read from the scanned project, because it could redirect your key.
+What is sent and what is removed first: [threat model](THREAT_MODEL.md#what-pqsift-does).
 
 ## `pqsift diff <old.json> <new.json>`
 
@@ -76,7 +120,7 @@ no network access and refuses paths outside `--root` (default: the current folde
 |---|---|
 | 0 | finished, no gate failed |
 | 1 | a gate failed: `--fail-on`, `--policy`, `--mandate` or `--fail-on-new` |
-| 2 | wrong usage: missing path, invalid option, unreadable CBOM |
+| 2 | wrong usage: missing path, invalid option, unreadable CBOM; or the report would be written through a symlink |
 
 ## Deadlines
 

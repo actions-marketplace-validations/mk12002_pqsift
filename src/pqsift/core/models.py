@@ -137,6 +137,8 @@ class CryptoAsset:
     #: False when the code itself declares the use non-security
     #: (``hashlib.md5(..., usedforsecurity=False)``)
     security_use: bool = True
+    #: True when a plain hash is computed over something named password
+    password_use: bool = False
     #: certificate expiry (ISO date) when the asset is a parsed certificate
     not_after: str | None = None
 

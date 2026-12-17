@@ -1,0 +1,26 @@
+{
+  "title": "pqsift: a cryptography inventory and post-quantum migration scanner",
+  "description": "pqsift finds the cryptography in a codebase, writes a CycloneDX Cryptographic Bill of Materials (CBOM), ranks each finding by urgency and attaches the migration deadlines of NIST IR 8547. It covers 12 languages, configuration, certificates, keystores, infrastructure files and compiled programs. It works offline, gives the same output for the same input, and has no runtime dependencies.",
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "Apache-2.0",
+  "creators": [
+    { "name": "Kumar, Mohit" }
+  ],
+  "keywords": [
+    "cryptography",
+    "post-quantum cryptography",
+    "CBOM",
+    "CycloneDX",
+    "crypto-agility",
+    "static analysis",
+    "SARIF"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/mk12002/pqsift",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}

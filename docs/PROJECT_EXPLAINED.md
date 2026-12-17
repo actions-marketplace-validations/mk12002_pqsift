@@ -49,6 +49,11 @@ Outdated but not broken algorithms are **P2**. A broken algorithm in a use the c
 unrelated to security is **P3**. Everything else passes, including AES-128 and SHA-256, which NIST
 keeps.
 
+One sound algorithm can still be the wrong choice: **a fast hash on a password**. SHA-256 is secure, but
+a graphics card tries billions of passwords per second against it. When the code visibly hashes a
+password that way, pqsift reports **P2** and suggests Argon2id, scrypt or bcrypt, which are slow on
+purpose. With MD5 or SHA-1 it stays **P0**.
+
 ![Priority decision flow](images/scoring-model.svg)
 
 ## "Quantum keys": two different things
@@ -70,27 +75,33 @@ mistakes one for the other.
 - **Exceptions with a reason.** MD5 as a cache key may be fine. You write that down, with an
   optional expiry date. The finding stays visible but stops failing builds.
 - **Progress over time.** `pqsift trend` compares saved reports.
+- **A second opinion**, if you want one. The explanations in a report are fixed text from a rule table,
+  the same on every run. `pqsift review` can also ask an AI model of your choice what a finding is really
+  used for: a password, or just a cache file name. That command sends code excerpts to the provider you
+  pick, or to a model on your own computer.
 - **AI assistants** can ask pqsift directly through MCP, read-only.
 
 ## Can you trust it?
 
-It is safe to run: it has no network code and never executes what it reads. From a private key it
+It is safe to run: a scan never connects to anything and never executes what it reads. From a private key it
 reads only the label that says what kind of key it is, never the secret part.
 
 On a public benchmark with known answers it found **390 of 410** cases (95%) with **no false
 alarms** on the clean files, measured with our own script. Your own code will be harder than a
-benchmark: pqsift still misses algorithms chosen while a program runs, disguised code, and anything
-inside containers. [The details](ACCURACY_NOTES.md) say what to keep in mind about that number.
+benchmark. In random samples from 13 well-known projects it had never seen, 93% of what it reported was
+correct, and 96% of the cryptography in use was in its inventory, though only 68% at the exact line. pqsift still misses algorithms chosen while a program runs, disguised code, and anything
+inside containers. [The proof page](PROOF.md) has results for
+39 projects and a check for every claim; [the details](ACCURACY_NOTES.md) say what to keep in mind.
 
-One real example: `age`, a respected modern encryption tool, scores 61 out of 100. Nothing is wrong
+One real example: `age`, a respected modern encryption tool, scores 57 out of 100. Nothing is wrong
 with it today. Most of its key exchange is simply from before the post-quantum standards, and that
 is the state of nearly all software.
 
 ## Under the hood
 
-About 13,000 lines of Python with no dependencies. Files pass through four steps: **walk** the
+About 14,000 lines of Python with no dependencies. Files pass through four steps: **walk** the
 folder, **detect** cryptography, **assess** each finding against a table of 66 algorithms, and
-**write** the reports. Adding a language means adding one file. More than 600 tests check the
+**write** the reports. Adding a language means adding one file. More than 800 tests check the
 ranking rules, every language, identical output on every run, and that no private key ever leaks
 into a report.
 

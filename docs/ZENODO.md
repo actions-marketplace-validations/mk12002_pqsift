@@ -5,8 +5,9 @@ GitHub release on **Zenodo** mints one automatically, so instead of handing some
 GitHub URL you can write *"pqsift v0.5.0, DOI: 10.5281/zenodo.XXXXXXX."* This is the
 single cheapest credibility upgrade for the project.
 
-pqsift is already prepared for this: [`CITATION.cff`](https://github.com/mk12002/pqsift/blob/main/CITATION.cff) supplies the
-citation metadata Zenodo reads.
+pqsift is already prepared for this:
+[`.zenodo.json`](https://github.com/mk12002/pqsift/blob/main/.zenodo.json) holds the title, author, license and
+keywords. Zenodo uses that file and ignores `CITATION.cff`, so change both together.
 
 ## One-time setup (maintainer action — needs your Zenodo/GitHub accounts)
 
@@ -49,7 +50,7 @@ doi: 10.5281/zenodo.XXXXXXX
 
 ## Then you can cite it properly
 
-> pqsift contributors. *pqsift: a crypto-agility and post-quantum-readiness scanner*,
+> Kumar, Mohit. *pqsift: a crypto-agility and post-quantum-readiness scanner*,
 > version 0.5.0, 2026. Zenodo. https://doi.org/10.5281/zenodo.XXXXXXX
 
 GitHub also renders a **"Cite this repository"** button from `CITATION.cff`, and once the

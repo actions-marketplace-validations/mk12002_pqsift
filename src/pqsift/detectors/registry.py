@@ -18,6 +18,7 @@ from pqsift.detectors.java_det import JavaDetector
 from pqsift.detectors.javascript_det import JavaScriptDetector
 from pqsift.detectors.php_det import PHPDetector
 from pqsift.detectors.primitives_det import PrimitivesDetector
+from pqsift.detectors.protocol_det import ProtocolDetector
 from pqsift.detectors.python_det import PythonDetector
 from pqsift.detectors.qkd_det import QkdDetector
 from pqsift.detectors.ruby_det import RubyDetector
@@ -40,12 +41,13 @@ LANGUAGE_MAP: dict[str, type[Detector]] = {
     "infra": InfraDetector,
     "deps": DependencyDetector,
     "qkd": QkdDetector,
+    "protocol": ProtocolDetector,
     "primitives": PrimitivesDetector,
     "binary": BinaryDetector,
 }
 
 #: selected whatever --languages says: they look at files of every language
-CROSS_LANGUAGE = ("config", "infra", "deps", "qkd", "primitives", "binary")
+CROSS_LANGUAGE = ("config", "infra", "deps", "qkd", "protocol", "primitives", "binary")
 
 
 def all_detectors() -> list[Detector]:

@@ -48,25 +48,44 @@ Version 0.4 detected 193 of 410 (47.1%) with the same script, with 2 false alarm
 - **Inside compiled files:** key sizes outside x86-64 Linux programs, Rust symbols, container images.
 - Half of the remaining misses in the benchmark are keys and configuration files.
 
+## Real code nobody prepared
+
+A benchmark shows the cases its authors thought of. So we also measured on popular projects that
+pqsift had never been run on, with the sampling rule fixed before looking at any result.
+
+| Question | Result |
+|---|---:|
+| Reported findings that are correct | 210 of 225 (93%) |
+| Uses of cryptography reported at that exact line | 53 of 78 (68%) |
+| Uses whose algorithm is somewhere in the project's inventory | 75 of 78 (96%) |
+
+An earlier sample from other projects gave 65% for the second question. The projects, the rule and the
+caveats are on the [proof page](PROOF.md#on-real-code-nobody-prepared). Two matter most:
+
+- **The cases were judged once, by the AI coding assistant that helped to build pqsift**, not by
+  independent reviewers.
+- **We then fixed what the sample showed.** On the same lines pqsift now reports 71 of 78. That is no
+  longer a blind result and should not be quoted as one.
+
+What the misses were: logins named in SASL, libraries we did not know (M2Crypto, phpseclib, Okio,
+jose-jwt), and hash helpers that a C project writes for itself. The last kind will keep turning up.
+
 ## Real projects
 
-Depth-1 clones, December 2026. Reproduce with `benchmarks/run.py`; current versions of the projects
-will give somewhat different counts.
+The counts for 39 projects at fixed commits are on the [proof page](PROOF.md). These five were
+measured in every version, as depth-1 clones; current versions will give somewhat different counts.
 
 | Project | Files | Findings | P0 | P1 | P2 | Score | Post-quantum key establishment |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `age` (Go) | 100 | 70 | 23 | 7 | 0 | 61 | 8% |
-| `paramiko` (Python) | 196 | 104 | 33 | 29 | 4 | 50 | 13% |
+| `age` (Go) | 100 | 88 | 23 | 25 | 0 | 57 | 8% |
+| `paramiko` (Python) | 196 | 200 | 54 | 85 | 12 | 46 | 15% |
 | `node-jsonwebtoken` (JavaScript) | 84 | 108 | 12 | 40 | 0 | 67 | 0% |
-| `traefik` (Go) | 2,459 | 589 | 178 | 188 | 28 | 49 | 13% |
-| CPython 3.11 standard library | 2,393 | 189 | 75 | 16 | 51 | 47 | |
+| `traefik` (Go) | 2,459 | 585 | 176 | 188 | 28 | 49 | 12% |
+| CPython 3.11 standard library | 2,393 | 212 | 77 | 16 | 56 | 51 | 0% |
 
-Earlier notes had lower counts for some of these projects, partly because private keys are now
-listed with their algorithm. Among the new finds in `paramiko` are Diffie-Hellman primes written out
-in its source: 2048 and 4096 bits, and a 1024-bit one in a test.
-
-We checked samples of these findings by hand and saw no false alarms in them. That is a sample, not
-a false-positive rate. The standard library took about 17 seconds on one laptop.
+Counts rose for `age` and `paramiko` because SSH algorithm names and public keys inside source code
+are now recognised. Among the finds in `paramiko` are Diffie-Hellman primes written out in its source:
+2048 and 4096 bits, and a 1024-bit one in a test. The standard library took 21 seconds on one laptop.
 
 **Compiled programs.** We ran the reader over 1,001 programs and libraries of Git for Windows and
 Python (45 seconds), and over 98 archives from a Maven cache (5 seconds). It reported cryptography in

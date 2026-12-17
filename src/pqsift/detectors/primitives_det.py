@@ -120,7 +120,7 @@ _WORD_OF = _word_index()
 def _table_pattern(table: str) -> str:
     """A byte table as a list of numbers, as escapes, or as one hex string."""
     values = list(bytes.fromhex(table))
-    listed = r"\s*,\s*".join(rf"(?:0x0?{v:x}|{v}){_SUFFIX}" for v in values)
+    listed = r"\s*+,\s*".join(rf"(?:0x0?{v:x}|{v}){_SUFFIX}" for v in values)
     escaped = "".join(rf"\\x{v:02x}" for v in values)
     return rf"(?<![\w.]){listed}(?![\w.])|{escaped}|{table}"
 
@@ -128,7 +128,7 @@ def _table_pattern(table: str) -> str:
 def _table_start(table: str) -> str:
     """The first two entries: a cheap test that avoids the full pattern on most files."""
     a, b = bytes.fromhex(table)[:2]
-    return rf"{a}{_SUFFIX}\s*,\s*{b}\D|0x0?{a:x}{_SUFFIX}\s*,\s*0x0?{b:x}\b|\\x{a:02x}\\x{b:02x}|{table}"
+    return rf"{a}{_SUFFIX}\s*+,\s*{b}\D|0x0?{a:x}{_SUFFIX}\s*+,\s*+0x0?{b:x}\b|\\x{a:02x}\\x{b:02x}|{table}"
 
 
 _TABLE_STARTS = [re.compile(_table_start(table)) for _, table in TABLES]
@@ -137,7 +137,7 @@ _TABLE = re.compile(
 )
 _HEX_RUN = re.compile(r"[0-9a-fA-F]{24,}(?:[\s\"'+\\:,.xuUlL_]{1,40}[0-9a-fA-F]{8,})*")
 _CURVE_25519 = re.compile(
-    r"\b2\s*(?:\*\*|\^)\s*255\s*-\s*19\b|\b1n?\s*<<\s*255n?\s*\)?\s*-\s*19n?\b"
+    r"\b2\s*+(?:\*\*|\^)\s*+255\s*+-\s*+19\b|\b1n?\s*+<<\s*+255n?\s*+\)?\s*+-\s*+19n?\b"
     r"|578960446186580977117854925043439539266349923328202820197287920039565648199(?:49)?"
 )
 
@@ -146,37 +146,37 @@ _CURVE_25519 = re.compile(
 #: j = (j + S[i] + key[i % n]) % 256, in either order and any syntax; with a
 #: byte-sized ``j`` there is no visible ``% 256``
 _RC4 = re.compile(
-    r"(?P<j>[\w$]+)\s*(?:=\s*\(*\s*(?:int\()?\s*(?P=j)\s*\+|\+=)\s*\(?\s*(?:"
-    r"[\w$.]+\[\s*(?P<i>[\w$]+)\s*\][^;\n+]{0,24}\+\s*[^;\n%]{0,48}[\[(]\s*(?P=i)\s*%"
-    r"|[\w$.]+[\[(]\s*(?P<k>[\w$]+)\s*%[^;\n+]{0,48}\+\s*[\w$.]+\[\s*(?P=k)\s*\])",
+    r"(?<![\w$])(?P<j>[\w$]{1,64})\s*+(?:=\s*+\(*\s*+(?:int\()?\s*+(?P=j)\s*+\+|\+=)\s*+\(?\s*+(?:"
+    r"[\w$.]+\[\s*+(?P<i>[\w$]+)\s*+\][^;\n+]{0,24}\+\s*[^;\n%]{0,48}[\[(]\s*+(?P=i)\s*+%"
+    r"|[\w$.]+[\[(]\s*+(?P<k>[\w$]+)\s*+%[^;\n+]{0,48}\+\s*+[\w$.]+\[\s*+(?P=k)\s*+\])",
     re.I,
 )
-_RC4_HINT = re.compile(r"\+=?\s*[^;\n]{0,40}[\[(]\s*[\w$]+\s*%")
+_RC4_HINT = re.compile(r"\+=?\s*[^;\n]{0,40}[\[(]\s*+[\w$]+\s*+%")
 _TEA_DELTA = re.compile(
     r"(?<![\w.])(?:0x9e3779b9|2654435769|-?0x61c88647|-?1640531527)(?:[uUlLnN]+|_?[ui]32)?(?!\w)",
     re.I,
 )
 _TEA_HINT = re.compile(r"9[eE]3779[bB]9|2654435769|61[cC]88647|1640531527")
-_SHIFT_4 = re.compile(r"<<\s*4\b")
-_SHIFT_5 = re.compile(r">>>?\s*5\b")
-_XTIME = re.compile(r"<<\s*1\b[^;\n]{0,60}0x1?1b\b|0x1?1b\b[^;\n]{0,60}<<\s*1\b", re.I)
-_AFFINE = re.compile(r"\^\s*0x63\b|\b0x63\s*\^", re.I)
+_SHIFT_4 = re.compile(r"<<\s*+4\b")
+_SHIFT_5 = re.compile(r">>>?\s*+5\b")
+_XTIME = re.compile(r"<<\s*+1\b[^;\n]{0,60}0x1?1b\b|0x1?1b\b[^;\n]{0,60}<<\s*+1\b", re.I)
+_AFFINE = re.compile(r"\^\s*+0x63\b|\b0x63\s*+\^", re.I)
 _MODULAR_POWER = re.compile(
-    r"(?<![\w$.])pow\s*\(\s*(?P<base>[^,()]{1,40}),\s*[^,()]{1,60},\s*[^,()]{1,40}\)"
-    r"|(?P<owner>[\w$]+)\s*\.\s*modPow\s*\("
+    r"(?<![\w$.])pow\s*+\(\s*(?P<base>[^,()]{1,40}),\s*[^,()]{1,60},\s*[^,()]{1,40}\)"
+    r"|(?<![\w$])(?P<owner>[\w$]{1,64})\s*+\.\s*+modPow\s*+\("
     r"|\b(?:BigInteger\.ModPow|BN_mod_exp\w*|mpz_powm\w*|powmod|mod_?pow|mod_?exp|bcpowmod"
-    r"|gmp_powm)\s*\(\s*(?P<first>[\w$.]+)?"
-    r"|\.\s*(?:modpow|Exp)\s*\([^,()]{1,40},[^,()]{1,40}",
+    r"|gmp_powm)\s*+\(\s*+(?P<first>[\w$.]+)?"
+    r"|\.\s*+(?:modpow|Exp)\s*+\([^,()]{1,40},[^,()]{1,40}",
 )
-_POWER_WORD = re.compile(r"[Pp]ow\w*\s*\(|[Mm]od_?[Ee]xp|\.Exp\(", re.ASCII)
-_MINUS_ONE = re.compile(r"-\s*1n?\s*\)\s*\*\s*\(|\.subtract\(")
+_POWER_WORD = re.compile(r"[Pp]ow\w*\s*+\(|[Mm]od_?[Ee]xp|\.Exp\(", re.ASCII)
+_MINUS_ONE = re.compile(r"-\s*+1n?\s*+\)\s*+\*\s*+\(|\.subtract\(")
 _TOTIENT = re.compile(
-    r"\(\s*\*?(?P<p>[\w$.]+)\s*-\s*1n?\s*\)\s*\*\s*\(\s*\*?(?P<q>[\w$.]+)\s*-\s*1n?\s*\)"
-    r"|(?P<a>[\w$]+)\.subtract\(\s*(?:BigInteger\.)?ONE\s*\)\s*\.multiply\(\s*(?P<b>[\w$]+)"
-    r"\.subtract\(\s*(?:BigInteger\.)?ONE\s*\)\s*\)"
+    r"\(\s*+\*?(?P<p>[\w$.]+)\s*+-\s*+1n?\s*+\)\s*+\*\s*+\(\s*+\*?(?P<q>[\w$.]+)\s*+-\s*+1n?\s*+\)"
+    r"|(?<![\w$])(?P<a>[\w$]{1,64})\.subtract\(\s*+(?:BigInteger\.)?ONE\s*+\)\s*+\.multiply\(\s*+(?P<b>[\w$]+)"
+    r"\.subtract\(\s*+(?:BigInteger\.)?ONE\s*+\)\s*+\)"
 )
 _EXPONENT = re.compile(r"(?<![\w.])(?:65537|0x0*10001)(?:[uUlLnN]+)?(?!\w)", re.I)
-_E_NAME = re.compile(r"(?<![\w.])([A-Za-z_]\w*)\s*:?=\s*(?:65537|0x0*10001)\b")
+_E_NAME = re.compile(r"(?<![\w.])([A-Za-z_]\w*)\s*+:?=\s*+(?:65537|0x0*10001)\b")
 _GENERATOR = re.compile(r"^(?:self\.|this\.)?(?:g|gen|generator|dh_?g|base_?g)$", re.I)
 
 _NEAR = 1500

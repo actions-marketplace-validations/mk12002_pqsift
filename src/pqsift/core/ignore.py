@@ -80,6 +80,7 @@ class IgnoreRules:
         self._root = root
         self._files: dict[Path, list[_Rule]] = {}
         self._above: list[Path] = []
+        self._chains: dict[Path, list[tuple[int, list[_Rule]]]] = {}
         for folder in (root, *root.parents):
             if (folder / ".git").exists():  # patterns of the repository the root sits in
                 chain = [p for p in (root, *root.parents) if p == folder or folder in p.parents]
@@ -97,15 +98,27 @@ class IgnoreRules:
             self._files[folder] = [r for r in rules if r is not None]
         return self._files[folder]
 
+    def _chain(self, folder: Path) -> list[tuple[int, list[_Rule]]]:
+        """Rules for the entries of ``folder``, deepest first, with their prefix length."""
+        if folder not in self._chains:
+            own = [(len(folder.as_posix().rstrip("/")) + 1, self._rules(folder))]
+            if folder == self._root:
+                above = [
+                    (len(f.as_posix().rstrip("/")) + 1, self._rules(f))
+                    for f in reversed(self._above)
+                ]
+            else:
+                above = self._chain(folder.parent)
+            self._chains[folder] = [(size, rules) for size, rules in own + above if rules]
+        return self._chains[folder]
+
     def ignored(self, path: Path, is_dir: bool) -> bool:
         """Whether ``path`` is ignored. Its parent folders are assumed not to be."""
-        inside = path.parent.relative_to(self._root).parts
-        folders = [*self._above, self._root]
-        for part in inside:
-            folders.append(folders[-1] / part)
-        for folder in reversed(folders):
-            relative = path.relative_to(folder).as_posix()
-            for rule in reversed(self._rules(folder)):
+        chain = self._chain(path.parent)
+        text = path.as_posix() if chain else ""
+        for prefix, rules in chain:
+            relative = text[prefix:]
+            for rule in reversed(rules):
                 if rule.folders_only and not is_dir:
                     continue
                 if rule.regex.fullmatch(relative):

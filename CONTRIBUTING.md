@@ -60,6 +60,9 @@ mypy src/pqsift
    stating the expected algorithm and priority. Keep comments free of tokens your own regexes
    match (or your known-answer comment becomes a finding).
 
+   Then look at two or three popular projects in that language. Real code differs from the code one
+   makes up: add what you learn as single lines in `tests/test_real_world.py`.
+
 4. **Add a test** in `tests/test_detectors.py` asserting the *exact* detection set —
    algorithms, modes, priorities, confidence — and extend the Gate-3 whole-tree known-answer
    set. False negatives on fixtures are never acceptable; false positives are acceptable only
@@ -84,6 +87,7 @@ mypy src/pqsift
 |---|---|
 | a cipher written out by hand | `WORDS` and `TABLES` in `detectors/primitives_det.py`; compiled files use the same tables |
 | a text operation that hides a name | `python_fold.py` or `source_fold.py`: pure functions only, always bounded |
+| an SSH or SASL algorithm name | `detectors/protocol_det.py`, which reads strings in every language |
 | a compiled format | `detectors/binary_det.py`; parse defensively and add the format to the fuzz test in `tests/test_binary.py` |
 | a configuration key | `detectors/infra_det.py`, with one line in `tests/test_formats.py` and one harmless look-alike |
 
@@ -100,6 +104,19 @@ python benchmarks/score_cbom_benchmark.py ../CBOM-Benchmark --misses
 
 `--misses` lists calibration cases only. Please do not tune against the scored set: its value is
 that we have not looked. CI fails if recall drops below 94% or a false alarm appears.
+
+A benchmark is not the world. `benchmarks/real_projects.py` scans 39 well-known projects at pinned
+commits; compare its counts before and after, and look at a sample of what appeared and what went
+away. `tests/test_hostile_input.py` fails if a new pattern becomes slow on text built to attack it.
+
+## Good first contributions
+
+- A library that is missed in your language: one line of code, one test.
+- A false alarm you met: the smallest example that shows it.
+- An example for `pqsift plan` in a language that has none (`rules/guidance.py`).
+- Documentation that confused you.
+
+The *Wrong or missed finding* issue form is the quickest way to report the first two.
 
 ## Deadlines and other facts with a date
 

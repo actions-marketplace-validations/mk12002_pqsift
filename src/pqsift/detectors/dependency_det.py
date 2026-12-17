@@ -272,7 +272,7 @@ class DependencyDetector(Detector):
     def _pom(self, path: PurePath, lines: list[str]) -> Iterator[CryptoAsset]:
         seen: set[str] = set()
         for i, line in enumerate(lines, start=1):
-            m = re.search(r"<artifactId>\s*([^<]+?)\s*</artifactId>", line)
+            m = re.search(r"<artifactId>\s*([^<]+?)\s*+</artifactId>", line)
             if not m:
                 continue
             artifact = m.group(1)
@@ -339,8 +339,8 @@ def _toml_lock_name(line: str) -> str:
 
 def _js_lock_name(line: str) -> str:
     """Package name from a package-lock, yarn or pnpm entry header."""
-    m = re.match(r"^\s*\"node_modules/(?:.*/node_modules/)?((?:@[^/\"]+/)?[^/\"]+)\": *\{", line)
-    m = m or re.match(r"^\s*[\"']?/?((?:@[\w.-]+/)?[\w.-]+)@[^:]*[\"']?:\s*$", line)
+    m = re.match(r"^\s*+\"node_modules/(?:.*/node_modules/)?((?:@[^/\"]+/)?[^/\"]+)\": *\{", line)
+    m = m or re.match(r"^\s*+[\"']?/?((?:@[\w.-]+/)?[\w.-]+)@[^:]*[\"']?:\s*$", line)
     return m.group(1) if m else ""
 
 
@@ -349,12 +349,12 @@ def _first_word(line: str) -> str:
 
 
 def _gem_name(line: str) -> str:
-    m = re.match(r"^\s*gem\s+[\"']([\w-]+)[\"']|^ {4}([\w-]+) \(", line)
+    m = re.match(r"^\s*+gem\s+[\"']([\w-]+)[\"']|^ {4}([\w-]+) \(", line)
     return (m.group(1) or m.group(2)) if m else ""
 
 
 def _quoted_key(line: str) -> str:
-    m = re.match(r"^\s*\"([^\"]+)\"\s*:", line)
+    m = re.match(r"^\s*+\"([^\"]+)\"\s*+:", line)
     return m.group(1) if m else ""
 
 

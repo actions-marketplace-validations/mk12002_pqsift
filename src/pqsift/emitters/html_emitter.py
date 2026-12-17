@@ -15,13 +15,16 @@ palette switched by ``prefers-color-scheme``). Honesty rules enforced here:
 
 from __future__ import annotations
 
+import hashlib
 import html
 from collections import Counter
+from typing import NamedTuple
 
-from pqsift.core.deadlines import MANDATES, due_text, key_establishment
+from pqsift.core.deadlines import MANDATES, Mandate, due_text, key_establishment
 from pqsift.core.models import CBOM, Confidence, Finding, Priority
 from pqsift.core.severity import readiness_score
-from pqsift.rules.guidance import replacement_for
+from pqsift.core.text import in_tests, printable
+from pqsift.rules.guidance import replacement_for, subject_of
 
 _PRIORITY_LABELS = {
     Priority.P0: "P0 · act now",
@@ -39,6 +42,8 @@ _PRIORITY_CLASS = {
     Priority.NONE: "ok",
 }
 
+#: with this many findings or fewer, the report shows everything at once
+_OPEN_UP_TO = 60
 _CSS = """
 :root {
   color-scheme: light dark;
@@ -106,6 +111,18 @@ code, .snippet { font-family: ui-monospace, Consolas, "Courier New", monospace;
 .finding { background: var(--surface); border: 1px solid var(--border);
            border-radius: 8px; padding: 14px 16px; margin: 10px 0; }
 .finding .title { font-weight: 700; }
+details.finding { padding: 0 16px; }
+details.finding[open] { padding-bottom: 12px; }
+summary { cursor: pointer; padding: 12px 0; }
+summary:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+summary .where { float: right; }
+.place { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px;
+         overflow-wrap: anywhere; font-size: 13.5px; }
+.place .note { color: var(--muted); font-size: 13px; margin-top: 3px; }
+.test { border: 1px solid var(--border); color: var(--muted); border-radius: 10px;
+        padding: 0 7px; font-size: 11px; }
+td code { overflow-wrap: anywhere; }
+a { color: var(--link); }
 .finding .where { color: var(--muted); font-size: 13px; }
 .finding .just { margin: 6px 0 0; font-size: 13.5px; }
 .finding .fix { margin: 6px 0 0; font-size: 13.5px; color: var(--link); }
@@ -126,7 +143,7 @@ footer ul { padding-left: 18px; }
 
 
 def _e(text: str) -> str:
-    return html.escape(str(text), quote=True)
+    return html.escape(printable(text), quote=True)
 
 
 def _badge(priority: Priority) -> str:
@@ -148,7 +165,9 @@ def _location(finding: Finding) -> str:
 def _algorithm_label(finding: Finding) -> str:
     asset = finding.asset
     label = asset.algorithm
-    if asset.parameter_set and asset.parameter_set != asset.algorithm:
+    if asset.parameter_set and asset.parameter_set.startswith(asset.algorithm):
+        label = asset.parameter_set
+    elif asset.parameter_set:
         label += f" [{asset.parameter_set}]"
     if asset.mode:
         label += f" / {asset.mode}"
@@ -176,6 +195,9 @@ def emit(cbom: CBOM) -> str:
     parts.append(
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        # the report has no script; a browser is told never to run or load one
+        '<meta http-equiv="Content-Security-Policy" '
+        "content=\"default-src 'none'; style-src 'unsafe-inline'\">"
         f"<title>pqsift report — {_e(cbom.target)}</title>"
         f'<style>{_CSS}</style></head><body><div class="wrap">'
     )
@@ -223,6 +245,13 @@ def emit(cbom: CBOM) -> str:
             '<div class="headline ok">No harvest-now-decrypt-later exposure detected '
             "in the code pqsift could analyze.</div>"
         )
+    tests = sum(in_tests(f.asset.file_path) for f in actionable)
+    if tests:
+        parts.append(
+            f"<p>{tests} of the {len(actionable)} findings to act on are in tests and their "
+            "data. They are marked <em>test</em> below; leave them out with "
+            "<code>--exclude</code> if you only want what ships.</p>"
+        )
     if low_conf:
         parts.append(
             f"<p><em>{low_conf} finding(s) are marked <strong>low confidence</strong> "
@@ -237,29 +266,12 @@ def emit(cbom: CBOM) -> str:
 
     parts.append(_deadline_section(cbom, active))
 
-    # -- prioritized findings table -------------------------------------------------
-    parts.append("<h2>Prioritized findings</h2>")
+    # -- what to change, one row per algorithm ------------------------------------
+    groups = _groups(active)
+    parts.append("<h2>What to change</h2>")
     if actionable:
-        parts.append(
-            '<div class="tablewrap"><table><thead><tr>'
-            "<th>Priority</th><th>Algorithm</th><th>Location</th><th>Quantum</th>"
-            "<th>Classical</th><th>Deadline</th><th>Confidence</th><th>Remediation</th>"
-            "</tr></thead><tbody>"
-        )
-        for finding in actionable:
-            remediation = replacement_for(finding) or "-"
-            parts.append(
-                "<tr>"
-                f"<td>{_badge(finding.assessment.priority)}</td>"
-                f"<td><strong>{_e(_algorithm_label(finding))}</strong></td>"
-                f"<td><code>{_e(_location(finding))}</code></td>"
-                f"<td>{_e(finding.assessment.quantum_status.value)}</td>"
-                f"<td>{_e(finding.assessment.classical_status.value)}</td>"
-                f'<td class="date">{_e(due_text(finding, mandate) or "-")}</td>'
-                f"<td>{_confidence(finding)}</td>"
-                f"<td>{_e(remediation)}</td></tr>"
-            )
-        parts.append("</tbody></table></div>")
+        parts.append(_overview([g for g in groups if g.priority != Priority.NONE], mandate))
+        parts.append(_busiest_files(actionable))
     else:
         parts.append(
             "<p>No actionable findings — everything detected is quantum-resistant "
@@ -285,13 +297,11 @@ def emit(cbom: CBOM) -> str:
 
     # -- full findings ---------------------------------------------------------------
     parts.append("<h2>All findings</h2>")
-    for priority in (Priority.P0, Priority.P1, Priority.P2, Priority.P3, Priority.NONE):
-        group = [f for f in active if f.assessment.priority == priority]
-        if not group:
-            continue
-        parts.append(f"<h3>{_e(_PRIORITY_LABELS[priority])} ({len(group)})</h3>")
-        for finding in group:
-            parts.append(_finding_card(finding))
+    if groups:
+        parts.append("<p>Grouped by algorithm. Select a line to see every place it is used.</p>")
+    everything_fits = len(findings) <= _OPEN_UP_TO
+    for same in groups:
+        parts.append(_group_details(same, mandate, open_=everything_fits))
 
     if accepted:
         parts.append(f"<h2>Accepted risks ({len(accepted)})</h2>")
@@ -364,6 +374,111 @@ def _deadline_section(cbom: CBOM, active: list[Finding]) -> str:
             parts.append(f"<tr><td>{_e(str(label))}</td><td>{due[when]}</td></tr>")
         parts.append("</tbody></table></div>")
     return "".join(parts)
+
+
+class _Group(NamedTuple):
+    """Findings that share an algorithm, a priority, a reason and a replacement."""
+
+    priority: Priority
+    algorithm: str
+    reason: str
+    replacement: str
+    findings: list[Finding]
+
+    @property
+    def anchor(self) -> str:
+        text = f"{self.priority.value}-{self.algorithm}-{self.reason}".encode()
+        return "g" + hashlib.sha256(text).hexdigest()[:10]
+
+    @property
+    def extent(self) -> str:
+        places = len(self.findings)
+        files = len({f.asset.file_path for f in self.findings})
+        return (
+            f"{places} place{'s' if places != 1 else ''} in {files} file{'s' if files != 1 else ''}"
+        )
+
+
+def _groups(findings: list[Finding]) -> list[_Group]:
+    """Most urgent first, then the most frequent."""
+    found: dict[tuple[Priority, str, str, str], list[Finding]] = {}
+    for f in findings:
+        key = (
+            f.assessment.priority,
+            subject_of(f),
+            f.assessment.justification,
+            replacement_for(f) or "",
+        )
+        found.setdefault(key, []).append(f)
+    groups = [_Group(*key, members) for key, members in found.items()]
+    return sorted(groups, key=lambda g: (g.priority.rank, -len(g.findings), g.algorithm, g.reason))
+
+
+def _overview(groups: list[_Group], mandate: Mandate) -> str:
+    rows = [
+        '<div class="tablewrap"><table><thead><tr><th>Priority</th><th>Algorithm</th>'
+        "<th>Used in</th><th>Deadline</th><th>Replace with</th></tr></thead><tbody>"
+    ]
+    for group in groups:
+        rows.append(
+            f"<tr><td>{_badge(group.priority)}</td>"
+            f'<td><a href="#{group.anchor}"><strong>{_e(group.algorithm)}</strong></a></td>'
+            f'<td class="date">{_e(group.extent)}</td>'
+            f'<td class="date">{_e(due_text(group.findings[0], mandate) or "-")}</td>'
+            f"<td>{_e(group.replacement or '-')}</td></tr>"
+        )
+    rows.append("</tbody></table></div>")
+    return "".join(rows)
+
+
+def _busiest_files(actionable: list[Finding]) -> str:
+    """Where to start, for a project with more findings than anyone reads at once."""
+    if len(actionable) <= _OPEN_UP_TO:
+        return ""
+    files: dict[str, list[Finding]] = {}
+    for finding in actionable:
+        files.setdefault(finding.asset.file_path, []).append(finding)
+    busiest = sorted(files.items(), key=lambda item: (-len(item[1]), item[0]))[:10]
+    rows = [
+        '<h3>Files with the most findings</h3><div class="tablewrap"><table><thead><tr>'
+        "<th>File</th><th>Findings</th><th>Algorithms</th></tr></thead><tbody>"
+    ]
+    for name, found in busiest:
+        algorithms = sorted({f.asset.algorithm for f in found})
+        shown = ", ".join(algorithms[:5]) + (" ..." if len(algorithms) > 5 else "")
+        rows.append(
+            f"<tr><td><code>{_e(name)}</code></td><td>{len(found)}</td><td>{_e(shown)}</td></tr>"
+        )
+    rows.append("</tbody></table></div>")
+    return "".join(rows)
+
+
+def _group_details(group: _Group, mandate: Mandate, open_: bool) -> str:
+    due = due_text(group.findings[0], mandate)
+    pieces = [
+        f'<details class="finding" id="{group.anchor}"{" open" if open_ else ""}><summary>'
+        f'{_badge(group.priority)} <span class="title">{_e(group.algorithm)}</span> '
+        f'<span class="where">{_e(group.extent)}{f" · due {_e(due)}" if due else ""}</span>'
+        f'</summary><div class="just">{_e(group.reason)}</div>'
+    ]
+    if group.replacement:
+        pieces.append(f'<div class="fix">Replace with: {_e(group.replacement)}</div>')
+    for finding in group.findings:
+        asset = finding.asset
+        label = _algorithm_label(finding)
+        detail = f" <strong>{_e(label)}</strong>" if label != asset.algorithm else ""
+        test = ' <span class="test">test</span>' if in_tests(finding.asset.file_path) else ""
+        pieces.append(
+            f'<div class="place"><code>{_e(_location(finding))}</code>{detail}{test} '
+            f"{_confidence(finding)}"
+        )
+        if asset.note:
+            pieces.append(f'<div class="note">{_e(asset.note)}</div>')
+        if asset.snippet:
+            pieces.append(f'<span class="snippet">{_e(asset.snippet)}</span>')
+        pieces.append("</div>")
+    pieces.append("</details>")
+    return "".join(pieces)
 
 
 def _finding_card(finding: Finding) -> str:

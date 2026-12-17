@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 
 from pqsift.core.deadlines import MANDATES, due_text, key_establishment
 from pqsift.core.models import CBOM, Finding
-from pqsift.rules.guidance import STEPS, example_for, replacement_for, step_for
+from pqsift.core.text import in_tests, printable
+from pqsift.rules.guidance import STEPS, example_for, replacement_for, step_for, subject_of
 
 
 @dataclass
@@ -42,15 +43,19 @@ class Step:
 
 
 def _items(findings: Iterable[Finding], mandate_key: str) -> list[WorkItem]:
+    """What ships comes first: in each item, and in the order of the items."""
+    findings = sorted(findings, key=lambda f: in_tests(f.asset.file_path))
+    shipped: dict[int, int] = {}
     groups: dict[tuple[str, str], WorkItem] = {}
     for f in findings:
         target = replacement_for(f) or "a current alternative"
         item = groups.setdefault(
-            (f.asset.algorithm, target),
-            WorkItem(f.asset.algorithm, target, due_text(f, MANDATES[mandate_key])),
+            (subject_of(f), target),
+            WorkItem(subject_of(f), target, due_text(f, MANDATES[mandate_key])),
         )
         item.locations.append(f"{f.asset.file_path}:{f.asset.line_number}")
-    return sorted(groups.values(), key=lambda i: (-len(i.locations), i.algorithm))
+        shipped[id(item)] = shipped.get(id(item), 0) + (not in_tests(f.asset.file_path))
+    return sorted(groups.values(), key=lambda i: (-shipped[id(i)], -len(i.locations), i.algorithm))
 
 
 def build_plan(cbom: CBOM) -> list[Step]:
@@ -93,7 +98,10 @@ def render_markdown(cbom: CBOM, max_locations: int = 10) -> str:
         for item in step.items:
             due = f", due {item.due}" if item.due else ""
             lines.append(f"- **{item.algorithm}** to {item.target}{due}")
-            lines += [f"    - `{where}`" for where in item.locations[:max_locations]]
+            lines += [
+                f"    - `{printable(where).replace('`', chr(39))}`"
+                for where in item.locations[:max_locations]
+            ]
             if len(item.locations) > max_locations:
                 lines.append(f"    - and {len(item.locations) - max_locations} more")
         for detector, example in step.examples.items():

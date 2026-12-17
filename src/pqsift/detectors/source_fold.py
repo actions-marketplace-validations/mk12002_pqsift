@@ -36,7 +36,7 @@ class Char(str):
 
 
 _TOKEN = re.compile(
-    r"\s*(?:(?P<str>@?\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"
+    r"\s*+(?:(?P<str>@?\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"
     r"|(?P<num>0[xX][0-9a-fA-F_]+|\d[\d_]*)[uUlLnL]*"
     r"|(?P<name>[A-Za-z_$][\w$]*)"
     r"|(?P<op>>>>|\?\?|\|\||&&|===|!==|==|!=|<=|>=|<<|>>|=>|->|\+\+|--|\+=|:=|\?\.|::|\.\.\."
@@ -49,45 +49,45 @@ _PRECEDENCE = {
     "<": 7, ">": 7, "<=": 7, ">=": 7, "<<": 8, ">>": 8, ">>>": 8, "+": 9, "-": 9,
     "*": 10, "/": 10, "%": 10,
 }  # fmt: skip
-_CAST = re.compile(r"\(\s*(char|byte|int|long|String|string|short|rune|const char ?\*)\s*\)\s*")
-_ARRAY_LITERAL = re.compile(r"(?:\[\s*\w*\s*\])\s*(?:\w+\s*)?\{|\[\s*\d*\s*\]\s*\w+\s*\{")
+_CAST = re.compile(r"\(\s*+(char|byte|int|long|String|string|short|rune|const char ?\*)\s*+\)\s*")
+_ARRAY_LITERAL = re.compile(r"(?:\[\s*+\w*\s*+\])\s*+(?:\w+\s*+)?\{|\[\s*+\d*\s*+\]\s*+\w+\s*+\{")
 _TYPED_ARRAY = re.compile(
-    r"\s*(?:\[\s*(?:\.\.\.|\d*)\s*\])+\s*(?:byte|rune|string|int|uint8)?\s*\{"
+    r"\s*+(?:\[\s*+(?:\.\.\.|\d*)\s*+\])+\s*+(?:byte|rune|string|int|uint8)?\s*+\{"
 )
-_NEW = re.compile(r"\s*([\w.]+)\s*(?:<[^<>(){};]*>)?")
+_NEW = re.compile(r"\s*+([\w.]+)\s*+(?:<[^<>(){};]*>)?")
 
 _DEFINITION = re.compile(
-    r"(?<![\w$.])(?:this\s*\.\s*)?(?P<name>[A-Za-z_$][\w$]*)\s*(?:\[\s*\w*\s*\]\s*)?"
-    r"(?::\s*[A-Za-z_][\w.<>\[\]| ]{0,60}?)?\s*(?P<op>\+=|:=|=)(?![=>])"
-    r"|(?<![\w$.])(?P<owner>[A-Za-z_$][\w$]*)\s*\.\s*(?:append|Append|push|insert)\s*\("
+    r"(?<![\w$.])(?:this\s*+\.\s*+)?(?P<name>[A-Za-z_$][\w$]*)\s*+(?:\[\s*+\w*\s*+\]\s*+)?"
+    r"(?::\s*+[A-Za-z_][\w.<>\[\]| ]{0,60}?)?\s*+(?P<op>\+=|:=|=)(?![=>])"
+    r"|(?<![\w$.])(?P<owner>[A-Za-z_$][\w$]*)\s*+\.\s*+(?:append|Append|push|insert)\s*+\("
 )
 _FUNCTION = re.compile(
-    r"(?<![\w$.])(?P<name>[A-Za-z_$][\w$]*)\s*(?:=\s*(?:async\s+)?(?:function\s*[\w$]*\s*)?)?"
-    r"\((?P<params>[^(){};]{0,300})\)\s*(?P<arrow>=>\s*)?"
-    r"(?:throws\s[\w., ]{1,80}|:\s*[\w<>\[\]. |]{1,60}|[\w*.\[\]]{1,40}\s*)?(?P<open>\{)?"
+    r"(?<![\w$.])(?P<name>[A-Za-z_$][\w$]*)\s*+(?:=\s*+(?:async\s+)?(?:function\s*+[\w$]*\s*+)?)?"
+    r"\((?P<params>[^(){};]{0,300})\)\s*+(?P<arrow>=>\s*+)?"
+    r"(?:throws\s[\w., ]{1,80}|:\s*+[\w<>\[\]. |]{1,60}|[\w*.\[\]]{1,40}\s*+)?(?P<open>\{)?"
 )
 _ARROW = re.compile(
-    r"(?<![\w$.])(?P<name>[A-Za-z_$][\w$]*)\s*=\s*(?P<param>[A-Za-z_$][\w$]*)\s*=>\s*(?P<open>\{)?"
+    r"(?<![\w$.])(?P<name>[A-Za-z_$][\w$]*)\s*+=\s*+(?P<param>[A-Za-z_$][\w$]*)\s*+=>\s*+(?P<open>\{)?"
 )
 _KEYWORDS = frozenset(
     {"if", "for", "while", "switch", "catch", "return", "new", "function", "else", "do", "throw",
      "case", "typeof", "await", "delete", "in", "of", "instanceof", "sizeof", "using", "lock"}
 )  # fmt: skip
 _DECLARATION = re.compile(
-    r"\s*(?:(?:final|const|let|var|static|unsigned|readonly)\s+)*"
+    r"\s*+(?:(?:final|const|let|var|static|unsigned|readonly)\s+)*"
     r"(?:(?!return\b|throw\b|new\b|else\b|if\b|for\b|while\b)[A-Za-z_][\w.]*(?:<[^<>;]*>)?"
-    r"(?:\s*\[\s*\])*\s+)?(?P<name>[A-Za-z_$][\w$]*)\s*(?:\[\s*\]\s*)?(?::\s*[\w<>\[\]]+\s*)?"
+    r"(?:\s*+\[\s*+\])*\s+)?(?P<name>[A-Za-z_$][\w$]*)\s*+(?:\[\s*+\]\s*+)?(?::\s*+[\w<>\[\]]+\s*+)?"
     r"(?P<op>\+=|:=|=)(?!=)"
 )
 _INDEXED_SET = re.compile(
-    r"\s*(?P<name>[A-Za-z_$][\w$]*)\s*\[(?P<index>[^\[\]]{1,60})\]\s*(?P<op>\^?=)(?!=)"
+    r"\s*+(?P<name>[A-Za-z_$][\w$]*)\s*+\[(?P<index>[^\[\]]{1,60})\]\s*+(?P<op>\^?=)(?!=)"
 )
 _FOR_EACH = re.compile(
-    r"\s*for(?:each)?\s*\(\s*(?:final\s+|const\s+|let\s+|var\s+)?(?:[\w.\[\]]+\s+)?"
-    r"(?P<name>[A-Za-z_$][\w$]*)\s*(?::|\bof\b|\bin\b)"
-    r"|\s*for\s+_\s*,\s*(?P<go>\w+)\s*:=\s*range\b"
+    r"\s*+for(?:each)?\s*+\(\s*+(?:final\s+|const\s+|let\s+|var\s+)?(?:[\w.\[\]]+\s+)?"
+    r"(?P<name>[A-Za-z_$][\w$]*)\s*+(?::|\bof\b|\bin\b)"
+    r"|\s*+for\s+_\s*+,\s*+(?P<go>\w+)\s*+:=\s*+range\b"
 )
-_FOR = re.compile(r"\s*for\s*\(")
+_FOR = re.compile(r"\s*+for\s*+\(")
 _IDENTIFIER = re.compile(r"[A-Za-z_$][\w$]*")
 
 Node = tuple[Any, ...]
@@ -549,7 +549,7 @@ class _Runner:
         condition = self._code.index(";", position) + 1
         step = self._code.index(";", condition) + 1
         m = re.compile(
-            r"\s*(?:(\w+)\s*(\+\+|--)|(\+\+|--)\s*(\w+)|(\w+)\s*\+=\s*(\d+))\s*\)"
+            r"\s*+(?:(\w+)\s*+(\+\+|--)|(\+\+|--)\s*+(\w+)|(\w+)\s*+\+=\s*+(\d+))\s*+\)"
         ).match(self._code, step)
         if not m:
             raise Unknown
@@ -597,7 +597,7 @@ class _Parser:
 
     def expression(self, position: int) -> tuple[Node, int]:
         function = re.compile(
-            r"\s*(?:\(\s*((?:[\w$]+\s*(?:,\s*)?)*)\)|([\w$]+))\s*(?:=>|->)\s*(?!\{)"
+            r"\s*+(?:\(\s*+((?:[\w$]+\s*+(?:,\s*+)?)*)\)|([\w$]+))\s*+(?:=>|->)\s*(?!\{)"
         ).match(self._code, position)
         if function:
             body, end = self.expression(function.end())
@@ -651,7 +651,7 @@ class _Parser:
             typed = _TYPED_ARRAY.match(self._code, position) if op == "[" else None
             if typed:  # Go: []byte{109, 100, 53}
                 return self._items(typed.end(), "}")
-            go = re.compile(r"\s*\[\]\s*(?:byte|rune)\s*\(").match(self._code, position)
+            go = re.compile(r"\s*+\[\]\s*+(?:byte|rune)\s*+\(").match(self._code, position)
             if go:
                 node, end = self.expression(go.end())
                 return node, self._expect(end, ")")
@@ -697,10 +697,10 @@ class _Parser:
                 raise Unknown
 
     def _new(self, position: int) -> tuple[Node, int]:
-        array = re.compile(r"\s*(?:[\w.]+)?\s*\[\s*\w*\s*\]\s*\{").match(self._code, position)
+        array = re.compile(r"\s*+(?:[\w.]+)?\s*+\[\s*+\w*\s*+\]\s*+\{").match(self._code, position)
         if array:  # new char[] {'M', 'D', '5'}; new[] {"a"}
             return self._items(array.end(), "}")
-        sized = re.compile(r"\s*[\w.]+\s*\[(?!\s*\])").match(self._code, position)
+        sized = re.compile(r"\s*+[\w.]+\s*+\[(?!\s*+\])").match(self._code, position)
         if sized:
             size, end = self.expression(sized.end())
             return ("allocate", size), self._expect(end, "]")
@@ -741,7 +741,7 @@ def _parameters(text: str) -> list[str]:
         words = re.findall(r"[A-Za-z_$][\w$]*", head.split(":")[0])
         if not words:
             continue
-        go = re.match(r"\s*[a-z]\w*\s+(?:\[\]|\*)?(?:byte|rune|string|int|uint8)\s*$", head)
+        go = re.match(r"\s*+[a-z]\w*\s+(?:\[\]|\*)?(?:byte|rune|string|int|uint8)\s*$", head)
         names.append(words[0] if go and words[0] not in ("final", "const") else words[-1])
     return names
 

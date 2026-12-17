@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="352" viewBox="0 0 880 352" font-family="ui-monospace, 'Cascadia Code', Consolas, monospace" font-size="14.5">
-  <rect width="880" height="352" rx="10" fill="#1e1e2e"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="496" viewBox="0 0 880 496" font-family="ui-monospace, 'Cascadia Code', Consolas, monospace" font-size="14.5">
+  <rect width="880" height="496" rx="10" fill="#1e1e2e"/>
   <circle cx="22" cy="20" r="6" fill="#f38ba8"/>
   <circle cx="44" cy="20" r="6" fill="#f9e2af"/>
   <circle cx="66" cy="20" r="6" fill="#a6e3a1"/>
@@ -12,7 +12,13 @@
   <text xml:space="preserve" x="20" y="210" fill="#a6adc8">priorities: P0=6  P1=2  P2=1  P3=0  none=10</text>
   <text xml:space="preserve" x="20" y="234" fill="#f9e2af">readiness score: 61/100</text>
   <text xml:space="preserve" x="20" y="258" fill="#f9e2af">post-quantum key establishment: 42% (4 quantum-vulnerable, 3 hybrid, 0 post-quantum)</text>
-  <text xml:space="preserve" x="20" y="282" fill="#f38ba8">fail-on gate: 6 finding(s) at or above P0</text>
-  <text xml:space="preserve" x="20" y="306" fill="#cdd6f4">$ echo $?</text>
-  <text xml:space="preserve" x="20" y="330" fill="#f38ba8">1   # CI blocks the merge</text>
+  <text xml:space="preserve" x="20" y="282" fill="#a6adc8">what to change first:</text>
+  <text xml:space="preserve" x="20" y="306" fill="#a6adc8">  P0  ECDH                3 places  -&gt;  ML-KEM</text>
+  <text xml:space="preserve" x="20" y="330" fill="#a6adc8">  P0  AES in ECB mode      1 place  -&gt;  AES-256-GCM or ChaCha20-Poly1305</text>
+  <text xml:space="preserve" x="20" y="354" fill="#a6adc8">  P0  MD5                  1 place  -&gt;  SHA-256 or stronger</text>
+  <text xml:space="preserve" x="20" y="378" fill="#a6adc8">  P0  RSA                  1 place  -&gt;  ML-KEM for encryption/key transport; ML-DSA for signatures</text>
+  <text xml:space="preserve" x="20" y="402" fill="#a6adc8">  P1  ECDSA                1 place  -&gt;  ML-DSA or SLH-DSA</text>
+  <text xml:space="preserve" x="20" y="426" fill="#f38ba8">fail-on gate: 6 finding(s) at or above P0</text>
+  <text xml:space="preserve" x="20" y="450" fill="#cdd6f4">$ echo $?</text>
+  <text xml:space="preserve" x="20" y="474" fill="#f38ba8">1   # CI blocks the merge</text>
 </svg>

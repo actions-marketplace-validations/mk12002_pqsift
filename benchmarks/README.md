@@ -1,6 +1,6 @@
 # Benchmarks
 
-Two scripts, standard library only. Results and how to read them are in the
+Three scripts, standard library only. Results and how to read them are in the
 [accuracy notes](../docs/ACCURACY_NOTES.md).
 
 ## Accuracy: `score_cbom_benchmark.py`
@@ -24,7 +24,20 @@ Only the corpus data is read. None of its code is run. A case counts as detected
 algorithm family is reported in the right file, or in a file the answer key lists as equally right
 (`alt_files`). This is our rule, not the publisher's.
 
-## Real projects: `run.py`
+## Well-known projects: `real_projects.py`
+
+Downloads 39 projects at fixed commits and scans them: the table on the [proof page](../docs/PROOF.md).
+The projects are only read; none of their code is run.
+
+```bash
+python benchmarks/real_projects.py --cache ../projects                        # all, about 7 GB
+python benchmarks/real_projects.py --cache ../projects --only openssh redis   # some
+python benchmarks/real_projects.py --cache ../projects --reports ../reports   # keep HTML and CBOMs
+```
+
+The pictures come from `scripts/make_proof_images.py`.
+
+## Your own code: `run.py`
 
 Files, findings, priorities, score and time, as a Markdown table.
 

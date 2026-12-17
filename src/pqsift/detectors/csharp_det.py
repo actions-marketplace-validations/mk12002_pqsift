@@ -54,32 +54,32 @@ TYPES: dict[str, Parsed] = {
 }
 _NAMES = "|".join(sorted(TYPES, key=len, reverse=True))
 _STATIC = re.compile(
-    rf"\b({_NAMES})(?:CryptoServiceProvider|Managed|Cng|OpenSsl)?\s*\.\s*"
+    rf"\b({_NAMES})(?:CryptoServiceProvider|Managed|Cng|OpenSsl)?\s*+\.\s*+"
     r"(Create|HashData|HashDataAsync|TryHashData|Pbkdf2|GenerateKey|DeriveKey|Extract|Expand"
-    r"|ImportFromPem|ImportSubjectPublicKeyInfo)\s*\("
+    r"|ImportFromPem|ImportSubjectPublicKeyInfo)\s*+\("
 )
-_NEW = re.compile(rf"\bnew\s+({_NAMES})(?:CryptoServiceProvider|Managed|Cng|OpenSsl)?\s*\(")
+_NEW = re.compile(rf"\bnew\s+({_NAMES})(?:CryptoServiceProvider|Managed|Cng|OpenSsl)?\s*+\(")
 _CIPHER_MODE = re.compile(r"\bCipherMode\.(ECB|CBC|CFB|OFB|CTS)\b")
-_KEY_SIZE = re.compile(r"\.\s*KeySize\s*=\s*([\w.]+)|\bKeySize\s*=\s*([\w.]+)")
-_NAMED_CURVE = re.compile(r"\bNamedCurves\s*\.\s*(\w+)")
-_HASH_NAME = re.compile(r"\bHashAlgorithmName\s*\.\s*(MD5|SHA1|SHA256|SHA384|SHA512|SHA3_\d+)\b")
+_KEY_SIZE = re.compile(r"\.\s*+KeySize\s*+=\s*+([\w.]+)|\bKeySize\s*+=\s*+([\w.]+)")
+_NAMED_CURVE = re.compile(r"\bNamedCurves\s*+\.\s*+(\w+)")
+_HASH_NAME = re.compile(r"\bHashAlgorithmName\s*+\.\s*+(MD5|SHA1|SHA256|SHA384|SHA512|SHA3_\d+)\b")
 #: APIs that take the hash as an argument
 _HASH_TAKER = re.compile(
-    r"\b(IncrementalHash\s*\.\s*Create(?:HMAC|Hash)|CryptographicOperations\s*\.\s*"
-    r"(?:HashData|HmacData)(?:Async)?|KeyDerivation\s*\.\s*Pbkdf2)\s*\("
+    r"\b(IncrementalHash\s*+\.\s*+Create(?:HMAC|Hash)|CryptographicOperations\s*+\.\s*+"
+    r"(?:HashData|HmacData)(?:Async)?|KeyDerivation\s*+\.\s*+Pbkdf2)\s*+\("
 )
-_NEW_HASH_NAME = re.compile(r"\bnew\s+HashAlgorithmName\s*\(")
-_PRF = re.compile(r"\bKeyDerivationPrf\s*\.\s*HMAC(SHA\d+)")
+_NEW_HASH_NAME = re.compile(r"\bnew\s+HashAlgorithmName\s*+\(")
+_PRF = re.compile(r"\bKeyDerivationPrf\s*+\.\s*+HMAC(SHA\d+)")
 #: ``Func<HashAlgorithm> f = MD5.Create;``
-_METHOD_GROUP = re.compile(rf"\b({_NAMES})\s*\.\s*(?:Create|HashData|TryHashData)\b(?!\s*[(.])")
-_FRIENDLY_CURVE = re.compile(r"\bECCurve\s*\.\s*CreateFrom(?:FriendlyName|Value|OidValue)\s*\(")
-_PARAMETER_SET = re.compile(r"\b(?:MLKem|MLDsa|SlhDsa)Algorithm\s*\.\s*(\w+)")
+_METHOD_GROUP = re.compile(rf"\b({_NAMES})\s*+\.\s*+(?:Create|HashData|TryHashData)\b(?!\s*+[(.])")
+_FRIENDLY_CURVE = re.compile(r"\bECCurve\s*+\.\s*+CreateFrom(?:FriendlyName|Value|OidValue)\s*+\(")
+_PARAMETER_SET = re.compile(r"\b(?:MLKem|MLDsa|SlhDsa)Algorithm\s*+\.\s*+(\w+)")
 _FROM_NAME = re.compile(
     r"\b(?:CryptoConfig|HashAlgorithm|SymmetricAlgorithm|AsymmetricAlgorithm|KeyedHashAlgorithm)"
-    r"\s*\.\s*(?:CreateFromName|Create)\s*\("
+    r"\s*+\.\s*+(?:CreateFromName|Create)\s*+\("
 )
 _TLS = re.compile(
-    r"\bSslProtocols\s*\.\s*(Ssl2|Ssl3|Tls13|Tls12|Tls11|Tls)\b|\bSecurityProtocolType\s*\.\s*(Ssl3|Tls13|Tls12|Tls11|Tls)\b"
+    r"\bSslProtocols\s*+\.\s*+(Ssl2|Ssl3|Tls13|Tls12|Tls11|Tls)\b|\bSecurityProtocolType\s*+\.\s*+(Ssl3|Tls13|Tls12|Tls11|Tls)\b"
 )
 _TLS_NAMES = {
     "Ssl2": "SSLv2",
@@ -90,10 +90,14 @@ _TLS_NAMES = {
     "Tls13": "TLSv1.3",
 }
 _JWT = re.compile(
-    r"\bSecurityAlgorithms\s*\.\s*(RsaSha(?:256|384|512)|RsaSsaPssSha(?:256|384|512)"
+    r"\bSecurityAlgorithms\s*+\.\s*+(RsaSha(?:256|384|512)|RsaSsaPssSha(?:256|384|512)"
     r"|EcdsaSha(?:256|384|512)|HmacSha(?:256|384|512))"
 )
-_BOUNCY = re.compile(r"^\s*using\s+Org\.BouncyCastle\b", re.MULTILINE)
+_JOSE = re.compile(r"\bJw[se]Algorithm\s*+\.\s*+([A-Z][A-Z0-9_]+)\b")
+_CERTIFICATE_KEY = re.compile(
+    r"\.\s*+Get(RSA|ECDsa|DSA|ECDiffieHellman|MLDsa|MLKem)(?:Private|Public)Key\s*+\("
+)
+_BOUNCY = re.compile(r"^[ \t]*using\s+Org\.BouncyCastle\b", re.MULTILINE)
 
 _MODE_SENSITIVE = {"AES", "3DES", "DES", "RC2"}
 _HASH_STATEMENT_WINDOW = 240
@@ -103,6 +107,7 @@ class CSharpDetector(Detector):
     """Detector for C# sources using System.Security.Cryptography."""
 
     name = "csharp"
+    quick_check = True
     learns_constants = True
 
     def applies_to(self, path: PurePath) -> bool:
@@ -118,6 +123,13 @@ class CSharpDetector(Detector):
                     seen.add(m.start())
                     self._type(src, out, m)
         self._named(src, out)
+
+        for m in _JOSE.finditer(src.tokens):
+            for parsed in parse(m.group(1).replace("_", "-")):
+                out.add(src.line_of(m.start()), parsed)
+        for m in _CERTIFICATE_KEY.finditer(src.tokens):
+            parsed = TYPES.get(m.group(1)) or parse(m.group(1))[0]
+            out.add(src.line_of(m.start()), parsed, note="key taken from a certificate")
 
         bc = _BOUNCY.search(src.code)
         if bc:

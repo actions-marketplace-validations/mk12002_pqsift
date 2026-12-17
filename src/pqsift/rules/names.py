@@ -110,6 +110,7 @@ _FLAT = {
     "des3": Parsed("3DES"),
     "desede3": Parsed("3DES"),
     "desede": Parsed("3DES"),
+    "des3ede": Parsed("3DES"),
     "tripledes": Parsed("3DES"),
     "descbc3": Parsed("3DES", mode="CBC"),
     "des": Parsed("DES"),

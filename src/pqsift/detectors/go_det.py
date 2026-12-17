@@ -70,9 +70,9 @@ _PACKAGES: dict[str, tuple[str, Family | None, str]] = {
     "golang.org/x/crypto/ripemd160": ("RIPEMD-160", Family.HASH, "New"),
 }
 
-_IMPORT_BLOCK = re.compile(r"\bimport\s*\((.*?)\)", re.DOTALL)
-_IMPORT_SPEC = re.compile(r"(?:([A-Za-z_.][\w]*)\s+)?\"([^\"\n]+)\"")
-_IMPORT_SINGLE = re.compile(r"^\s*import\s+(?:([A-Za-z_.]\w*)\s+)?\"([^\"\n]+)\"", re.MULTILINE)
+_IMPORT_BLOCK = re.compile(r"\bimport\s*+\((.*?)\)", re.DOTALL)
+_IMPORT_SPEC = re.compile(r"(?:(?<![\w.])([A-Za-z_.]\w{0,127})\s+)?\"([^\"\n]+)\"")
+_IMPORT_SINGLE = re.compile(r"^[ \t]*import\s+(?:([A-Za-z_.]\w*)\s+)?\"([^\"\n]+)\"", re.MULTILINE)
 _MODE_CALL = re.compile(
     r"\bcipher\.New(GCM|CBC|CTR|CFB|OFB)(?:Encrypter|Decrypter|WithNonceSize|WithTagSize|\b)"
 )
@@ -85,7 +85,7 @@ _TLS = re.compile(
 )
 _JWT = re.compile(r"\bSigningMethod((?:RS|PS|ES|HS)\d{3}|EdDSA)\b")
 _PQ_PATH = re.compile(r"(?:mlkem|kyber|mldsa|dilithium|slhdsa)\d*", re.I)
-_MAKE = re.compile(r"make\(\s*\[\]byte\s*,\s*([\w.\[\]\"]+)\s*\)|\[(\d+)\]byte")
+_MAKE = re.compile(r"make\(\s*+\[\]byte\s*+,\s*+([\w.\[\]\"]+)\s*+\)|\[(\d+)\]byte")
 _DIGEST = re.compile(r"\b(md5|sha1|sha256|sha512|sha3)\.New(\d*)")
 
 
@@ -101,6 +101,7 @@ class GoDetector(Detector):
     """Detector for Go sources."""
 
     name = "go"
+    quick_check = True
     learns_constants = True
 
     def applies_to(self, path: PurePath) -> bool:
@@ -163,7 +164,7 @@ class GoDetector(Detector):
             matched = True
             if family == Family.HASH and any(a <= m.start() < b for a, b in keyed_spans):
                 continue
-            called = re.compile(r"\s*\(").match(src.tokens, m.end())
+            called = re.compile(r"\s*+\(").match(src.tokens, m.end())
             args = src.arguments(called.end() - 1) if called else []
             if called and family in (Family.MAC, Family.KDF):
                 keyed_spans.append((m.start(), m.end() + sum(len(a) + 2 for a in args)))
@@ -244,7 +245,7 @@ class GoDetector(Detector):
                 if not words:
                     continue
                 definition = re.compile(
-                    rf"\b{re.escape(words[-1])}\"?\s*(?::=|=|:)\s*(?:[^=\n]*?)?{_DIGEST.pattern}"
+                    rf"\b{re.escape(words[-1])}\"?\s*+(?::=|=|:)\s*(?:[^=\n]*?)?{_DIGEST.pattern}"
                 )
                 m = definition.search(src.code)
             if m:
@@ -262,7 +263,7 @@ class GoDetector(Detector):
         elif re.fullmatch(r"\w+(?:\[:\])?", argument):
             name = re.escape(argument.split("[")[0])
             definition = re.compile(
-                rf"\b{name}\s*(?::=|=|\s)\s*(?:make\(\s*\[\]byte\s*,\s*([\w.\[\]\"]+)\s*\)"
+                rf"\b{name}\s*(?::=|=|\s)\s*+(?:make\(\s*+\[\]byte\s*+,\s*+([\w.\[\]\"]+)\s*+\)"
                 rf"|\[(\d+)\]byte|\[\]byte\(\"([^\"\n]*)\"\))"
             )
             for found in definition.finditer(src.code, 0, offset):

@@ -39,6 +39,11 @@ from pqsift.rules.names import CURVE_BITS
 #: quantum-equipped adversary (harvest-now-decrypt-later).
 _HNDL_FAMILIES = frozenset({Family.KEY_EXCHANGE, Family.ASYMMETRIC_CIPHER, Family.PROTOCOL})
 
+_FAST_HASH = (
+    "Here it seems to hash a password: any fast hash lets whoever steals the database try billions "
+    "of guesses per second, so stored passwords need a deliberately slow one."
+)
+
 #: constructions whose security does not rest on the hash's collision resistance
 _KEYED_FAMILIES = frozenset({Family.MAC, Family.KDF})
 
@@ -145,6 +150,11 @@ def assess(asset: CryptoAsset, info: AlgorithmInfo) -> Assessment:
                 f"{asset.algorithm} is classically broken today, independent of "
                 "quantum computing; replace immediately."
             )
+        if asset.password_use:
+            justification += f" {_FAST_HASH}"
+    elif asset.password_use:
+        priority = Priority.P2
+        justification = f"{asset.algorithm} itself is sound. {_FAST_HASH}"
     elif q == QuantumStatus.BROKEN and hndl:
         priority = Priority.P0
         justification = (

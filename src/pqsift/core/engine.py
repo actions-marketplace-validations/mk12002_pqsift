@@ -16,7 +16,7 @@ from pqsift import __version__
 from pqsift.core.models import CBOM, ClassicalStatus, CryptoAsset, Family, Finding
 from pqsift.core.severity import assess, unknown_assessment
 from pqsift.core.walker import DEFAULT_MAX_FILE_BYTES, Walker
-from pqsift.detectors.base import Detector, SharedConstants
+from pqsift.detectors.base import Detector, SharedConstants, mentions_cryptography
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +50,7 @@ def _share_constants(walker: Walker, root: Path, detectors: list[Detector]) -> N
     learners = [d for d in detectors if d.learns_constants]
     if not learners or root == walker.root.parent:
         return  # a single file has nothing to share
-    for path, content in walker.walk():
+    for path, content in walker.walk(remember=True):
         if content is None:
             continue
         rel = PurePosixPath(path.relative_to(root).as_posix())
@@ -87,7 +87,9 @@ def scan(
     walker = new_walker()
     findings: list[Finding] = []
     root = target if target.is_dir() else target.parent
-    _share_constants(new_walker(), root, detectors)
+    first_pass = new_walker()
+    _share_constants(first_pass, root, detectors)
+    walker.adopt(first_pass)
 
     for path, content in walker.walk():
         rel = PurePosixPath(path.relative_to(root).as_posix())
@@ -95,6 +97,8 @@ def scan(
         reported: set[tuple[int, str]] = set()  # another detector already has this one
         for detector in detectors:
             if not detector.applies_to(rel):
+                continue
+            if detector.quick_check and content and not mentions_cryptography(content):
                 continue
             try:
                 if content is None:
@@ -119,7 +123,7 @@ def scan(
     cbom = CBOM(
         tool_version=__version__,
         generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
-        target=str(target),
+        target=target.name or str(target),  # the full path would put a user name in reports
         findings=sorted(findings, key=Finding.sort_key),
         stats=walker.stats,
     )

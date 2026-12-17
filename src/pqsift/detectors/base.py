@@ -18,6 +18,7 @@ from itertools import accumulate
 from pathlib import PurePath
 
 from pqsift.core.models import Confidence, CryptoAsset, Family
+from pqsift.rules.algorithms import lookup
 from pqsift.rules.names import Parsed, parse
 
 #: Runs of >=24 base64/hex-ish characters are replaced before a snippet is
@@ -50,7 +51,12 @@ def make_snippet(lines: list[str], line_number: int) -> str:
     """Return the redacted, truncated source line for a 1-based line number."""
     if not 1 <= line_number <= len(lines):
         return ""
-    snippet = redact(lines[line_number - 1].strip())
+    return _snippet(lines[line_number - 1])
+
+
+@lru_cache(maxsize=64)  # a minified file has thousands of matches on one line
+def _snippet(line: str) -> str:
+    snippet = redact(line.strip())
     if len(snippet) > _MAX_SNIPPET:
         snippet = snippet[: _MAX_SNIPPET - 1] + "…"
     return snippet
@@ -107,6 +113,62 @@ def _differ(one: CryptoAsset, other: CryptoAsset) -> bool:
         (one.digest, other.digest),
     )
     return any(a is not None and b is not None and a != b for a, b in pairs)
+
+
+#: a hash fed a password, or a password joined with a salt. A slow password hash on the same lines
+#: is fine, and so is deriving a session identifier from a password already stored as a hash.
+_WORD = r"(?:passw(?:or)?d|passphrase)(?!\w{0,20}(?:hash|reset))"
+_PASSWORD = re.compile(_WORD, re.IGNORECASE)
+_HASH_CALL = re.compile(
+    r"(?:update|write|digest|sum|final|hash|md5|sha)\w{0,20}\s{0,3}\(", re.IGNORECASE
+)
+_SALTED = re.compile(
+    _WORD + r"\w{0,20}\]?\s{0,3}[.+]\s{0,3}[$@]?\w{0,20}salt"
+    r"|salt\s{0,3}[.+]\s{0,3}[$@]?\w{0,20}" + _WORD,
+    re.IGNORECASE,
+)
+_OTHER_USE = re.compile(
+    r"pbkdf2|scrypt|bcrypt|argon|hmac|pwned|hibp|password_(?:hash|verify)|realm|session|hasher->",
+    re.IGNORECASE,
+)
+#: ``md5(rand())``: a call that already has its input, so later lines are about something else
+_HAS_INPUT = re.compile(
+    r"\b(?:md5|sha1|hash)\s{0,3}\(\s{0,3}(?:['\"][^'\"]{0,20}['\"]\s{0,3},|[\w$])", re.I
+)
+_PASSWORD_LINES, _PASSWORD_WIDTH = 4, 240
+
+
+def _inside(text: str, start: int) -> str:
+    """The text from just after a ``(`` to its ``)``, the end of the statement or 120 characters."""
+    depth = 1
+    for end, character in enumerate(text[start : start + 120], start):
+        depth += (character == "(") - (character == ")")
+        if depth == 0 or character in ";\n":
+            return text[start:end]
+    return text[start : start + 120]
+
+
+def hashes_a_password(lines: list[str], line: int) -> bool:
+    """Whether the hash started on ``line`` is fed a password there or just below."""
+    first = max(0, line - 1)
+    own = "".join(lines[first : first + 1])[:_PASSWORD_WIDTH]
+    if _HAS_INPUT.search(own):
+        window = own
+    else:
+        window = "\n".join(
+            text[:_PASSWORD_WIDTH] for text in lines[first : first + _PASSWORD_LINES]
+        )
+    return _feeds_a_password(window)
+
+
+@lru_cache(maxsize=64)  # a minified file has thousands of calls on one line
+def _feeds_a_password(window: str) -> bool:
+    if _OTHER_USE.search(window):
+        return False
+    if _SALTED.search(window):
+        return True
+    calls = (_inside(window, call.end()) for call in _HASH_CALL.finditer(window))
+    return any(_PASSWORD.search(arguments) for arguments in calls)
 
 
 class Reporter:
@@ -167,6 +229,10 @@ class Reporter:
             digest=digest or parsed.digest,
             security_use=security_use,
         )
+        info = lookup(asset.algorithm)
+        if info and info.family == Family.HASH and asset.usage_family in (None, Family.HASH):
+            if security_use and hashes_a_password(self._lines, line):
+                asset = replace(asset, password_use=True)
         number = 0
         key = (line, asset.algorithm, asset.mode, number)
         existing = self._assets.get(key)
@@ -212,7 +278,7 @@ class Reporter:
 
 
 _SIGNS = re.compile(
-    r"(?:\b|[a-z_.])(?:[Ss]ign|[Vv]erify)(?:er|ature|PSS|PKCS1v15|_ex|ASN1)?\s*\("
+    r"(?:\b|[a-z_.])(?:[Ss]ign|[Vv]erify)(?:er|ature|PSS|PKCS1v15|_ex|ASN1)?\s*+\("
     r"|\bSignature\b|\b[RP]S(?:256|384|512)\b"
 )
 _ENCRYPTS = re.compile(
@@ -266,6 +332,27 @@ class SharedConstants:
         return next(iter(values)) if len(values) == 1 else None
 
 
+#: lower-case pieces of text, at least one of which is in any code that uses cryptography
+_HINTS = (
+    "crypt", "cipher", "digest", "md5", "md4", "md2", "sha1", "sha2", "sha3", "sha5", "sha-", "sha_",
+    "hashlib", "hashing", "hash_", "hash(", "hash.", "hash:", "hashalg", "gethash", "createhash",
+    "ripemd", "blake", "hmac", "aes", "rc4", "rc2", "arc4", "arcfour", "blowfish", "twofish", "camellia",
+    "chacha", "salsa", "poly1305", "rsa", "dsa", "ecdh", "dh_", "diffie", "25519", "448", "secp",
+    "prime256", "p256", "p384", "p521", "p-2", "p-3", "p-5", "kem", "kyber", "dilithium", "falcon",
+    "sphincs", "ntru", "pbkdf", "argon", "kdf", "ssl", "tls", "jwt", "jws", "jose", "rs256", "rs384",
+    "rs512", "ps256", "ps384", "ps512", "es256", "es384", "es512", "hs256", "hs384", "hs512",
+    "getinstance", "keypair", "x509", "bouncy", "evp_", "gcry", "psa_", "gnutls", "nacl", "sodium",
+    "des(", "des_", "des.", "3des", "desede", "ring::", "scram", "password", "okio", "signer", "0x",
+)  # fmt: skip
+
+
+@lru_cache(maxsize=2)
+def mentions_cryptography(content: str) -> bool:
+    """A cheap first look. Two thirds of ordinary source files end here."""
+    text = content.lower()
+    return any(hint in text for hint in _HINTS)
+
+
 class Detector(ABC):
     """One source of CryptoAssets. Subclass and register with the engine.
 
@@ -277,6 +364,9 @@ class Detector(ABC):
 
     #: short stable identifier, used in reports and SARIF rule ids
     name: str = "base"
+
+    #: skip files in which ``mentions_cryptography`` finds nothing
+    quick_check: bool = False
 
     #: whether constants from other files help this detector (see SharedConstants)
     learns_constants: bool = False

@@ -113,6 +113,19 @@ _DIGEST_TAKERS = {
     "HKDFExpand": ("HKDF", Family.KDF),
     "HMAC": ("HMAC", Family.MAC),
 }
+_DJANGO_HASHER = re.compile(r"django\.contrib\.auth\.hashers\.(\w+)PasswordHasher")
+_DJANGO_HASHERS = {
+    "PBKDF2": Parsed("PBKDF2", Family.KDF, digest="SHA-256"),
+    "PBKDF2SHA1": Parsed("PBKDF2", Family.KDF, digest="SHA-1"),
+    "Argon2": Parsed("ARGON2", Family.KDF),
+    "BCryptSHA256": Parsed("BCRYPT", Family.KDF),
+    "BCrypt": Parsed("BCRYPT", Family.KDF),
+    "Scrypt": Parsed("SCRYPT", Family.KDF),
+    "MD5": Parsed("MD5", Family.HASH),
+    "UnsaltedMD5": Parsed("MD5", Family.HASH),
+    "SHA1": Parsed("SHA-1", Family.HASH),
+    "UnsaltedSHA1": Parsed("SHA-1", Family.HASH),
+}
 _PADDINGS = frozenset({"OAEP", "MGF1", "PSS"})
 
 #: other libraries: resolved call -> what it is
@@ -125,6 +138,12 @@ _LIBRARY_CALLS = {
     "nacl.secret.SecretBox": Parsed("CHACHA20", key_size=256),
     "paramiko.ECDSAKey.generate": Parsed("ECDSA", Family.SIGNATURE),
     "paramiko.DSSKey.generate": Parsed("DSA", Family.SIGNATURE),
+    **{
+        f"M2Crypto.{kind}.{call}": Parsed(kind, Family.SIGNATURE if kind != "RSA" else None)
+        for kind in ("RSA", "DSA")
+        for call in ("load_key", "load_key_string", "load_key_bio", "load_pub_key", "gen_key")
+        + ("load_pub_key_bio", "new_pub_key")
+    },
 }
 _JOSE_MODULES = re.compile(r"(?:^|\.)(?:jwt|jws|jwe|jose|authlib|jwcrypto)(?:\.|$)")
 _RANDOM_BYTES = ("os.urandom", "secrets.token_bytes", "Crypto.Random.get_random_bytes")
@@ -477,8 +496,12 @@ class _Scanner:
             for child in self._handed_over(node):
                 if id(child) not in self.consumed:
                     self._scan_reference(child)
+                self._scan_hasher(child)
             if isinstance(node, ast.Call) and id(node) not in self.consumed:
                 self._scan_call(node)
+                for child in self._passed_on(node):
+                    if id(child) not in self.consumed:
+                        self._scan_reference(child)
             elif isinstance(node, ast.Attribute):
                 self._scan_attribute(node)
             elif isinstance(node, ast.Dict):
@@ -501,6 +524,15 @@ class _Scanner:
             return node.args if node.func.id in ("map", "filter") else []
         return []
 
+    @staticmethod
+    def _passed_on(node: ast.Call) -> list[ast.expr]:
+        """``verify(path, hash_func=sha256)``: functions given to another function."""
+        name = node.func.attr if isinstance(node.func, ast.Attribute) else ""
+        name = node.func.id if isinstance(node.func, ast.Name) else name
+        if name in ("isinstance", "partial", "map", "filter"):
+            return []  # a check, or looked at elsewhere
+        return [*node.args, *(k.value for k in node.keywords)]
+
     def _scan_reference(self, node: ast.expr) -> None:
         """``{"legacy": hashlib.md5}``: the function is used, though not called here."""
         if not isinstance(node, (ast.Attribute, ast.Name)):
@@ -510,6 +542,15 @@ class _Scanner:
             for parsed in parse(name):
                 note = "function handed over without being called here"
                 self._emit(node, parsed, confidence=Confidence.MEDIUM, note=note)
+
+    def _scan_hasher(self, node: ast.expr) -> None:
+        """``PASSWORD_HASHERS = ["django.contrib.auth.hashers.PBKDF2PasswordHasher"]``."""
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            m = _DJANGO_HASHER.fullmatch(node.value)
+            if m:
+                parsed = _DJANGO_HASHERS.get(m.group(1))
+                if parsed:
+                    self._emit(node, parsed, note="Django password hasher")
 
     def _scan_attribute(self, node: ast.Attribute) -> None:
         protocol = _SSL_PROTOCOL_ATTRS.get(self._dotted(node))
@@ -543,6 +584,10 @@ class _Scanner:
         if not dotted:
             return
         tail = dotted.rsplit(".", 1)[-1]
+        hasher = _DJANGO_HASHER.fullmatch(dotted)
+        if hasher and hasher.group(1) in _DJANGO_HASHERS:
+            self._emit(node, _DJANGO_HASHERS[hasher.group(1)], note="Django password hasher")
+            return
 
         # ---- stdlib: hashlib / hmac / ssl ----
         if dotted.startswith("hashlib."):
@@ -637,6 +682,16 @@ class _Scanner:
             self._emit(node, "BCRYPT")
             return
 
+        if dotted == "werkzeug.security.generate_password_hash":
+            method = self._argument(node, "method", 1)
+            names = self._strings(method) if method is not None else ["scrypt"]
+            for name in names:
+                parts = name.split(":")
+                for parsed in parse(parts[0]):
+                    digest = canonical_digest(parts[1]) if len(parts) > 1 else None
+                    self._emit(node, parsed, digest=digest, note="Werkzeug password hashing")
+            return
+
         # ---- PyCryptodome ----
         if dotted.startswith(("Crypto.", "Cryptodome.")):
             self._scan_pycryptodome(node, dotted)
@@ -666,6 +721,11 @@ class _Scanner:
             names = [function]
         elif function == "new":
             names = self._strings(self._argument(node, "name", 0))
+        elif function == "file_digest":
+            chosen = self._argument(node, "digest", 1)
+            names = self._strings(chosen)
+            if chosen is not None and not names:
+                names = [self._resolve(chosen).rsplit(".", 1)[-1]]
         elif function == "pbkdf2_hmac":
             digest = self._digest_of(self._argument(node, "hash_name", 0))
             self._emit(node, "PBKDF2", digest=digest, family=Family.KDF)
@@ -782,7 +842,7 @@ class _Scanner:
         if dotted.endswith(".generate_key"):
             # Folded into the constructor via inference, unless the file only makes keys.
             owner = dotted.split(".")[-2]
-            if re.search(rf"\b{owner}\s*\(", self.content) or not owner.startswith("AESGCM"):
+            if re.search(rf"\b{owner}\s*+\(", self.content) or not owner.startswith("AESGCM"):
                 return
             name, note = self._aes_name(self._infer_bits(node))
             self._emit(node, name, mode="GCM", key_size=self._infer_bits(node), note=note)

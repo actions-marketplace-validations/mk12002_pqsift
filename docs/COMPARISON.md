@@ -7,7 +7,7 @@ other tools side by side. If something here is out of date, please open an issue
 
 | Tool | What it is | Stands out for | Keep in mind |
 |---|---|---|---|
-| **pqsift** | command line, GitHub Action, MCP server | 12 languages plus compiled files, configuration and keys, home-made ciphers, deadlines per finding, judges pull requests on new findings only, no dependencies, offline | patterns rather than full parsing outside Python; no containers or live servers; compiled files are read for names and constants only |
+| **pqsift** | command line, GitHub Action, MCP server | 12 languages plus compiled files, configuration and keys, home-made ciphers, deadlines per finding, judges pull requests on new findings only, no dependencies, offline, optional AI review with any provider, [results on 39 real projects](PROOF.md) | patterns rather than full parsing outside Python; no containers or live servers; compiled files are read for names and constants only |
 | **[sonar-cryptography](https://github.com/cbomkit/sonar-cryptography)** (PQCA) | SonarQube plugin | real syntax trees for Java, Python and C#; Go and C/C++ as optional profiles | needs SonarQube |
 | **[CBOMkit](https://github.com/cbomkit/cbomkit)** (PQCA) | service around that plugin with a web view and compliance check | the best known CBOM project; browsing and storing CBOMs | a service to run |
 | **[cbomkit-theia](https://github.com/cbomkit/cbomkit-theia)** (PQCA) | container image and folder scanner | certificates, keys and configuration inside images | not source code |

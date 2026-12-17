@@ -3,7 +3,8 @@ title: "pqsift: a crypto-agility and post-quantum-readiness scanner"
 message: "If you use pqsift in research or tooling, please cite it."
 type: software
 authors:
-  - name: "pqsift contributors"
+  - family-names: "Kumar"
+    given-names: "Mohit"
 repository-code: "https://github.com/mk12002/pqsift"
 url: "https://github.com/mk12002/pqsift"
 abstract: >-

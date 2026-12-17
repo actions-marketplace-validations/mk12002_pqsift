@@ -20,6 +20,7 @@ from pathlib import Path
 
 from pqsift.core.models import CBOM, Priority
 from pqsift.core.severity import readiness_score
+from pqsift.core.text import printable
 
 #: (algorithm, file path, priority) -> identity of a finding for drift purposes
 _Key = tuple[str, str, str]
@@ -38,13 +39,17 @@ class DiffResult:
     baseline_score: int | None = None
     current_score: int | None = None
 
+    def worst(self, threshold: Priority) -> list[tuple[_Key, int]]:
+        """New findings at or above a priority threshold."""
+        return [
+            (key, count)
+            for key, count in self.new
+            if key[2] != Priority.NONE.value and Priority(key[2]).rank <= threshold.rank
+        ]
+
     def new_at_or_above(self, threshold: Priority) -> int:
         """Count of new findings at or above a priority threshold."""
-        return sum(
-            count
-            for (_, _, priority), count in self.new
-            if priority != Priority.NONE.value and Priority(priority).rank <= threshold.rank
-        )
+        return sum(count for _, count in self.worst(threshold))
 
 
 def _as_list(value: object) -> list:
@@ -160,12 +165,12 @@ def render_text(result: DiffResult) -> str:
         lines.append(f"new findings ({sum(c for _, c in result.new)}):")
         for (algorithm, location, priority), count in result.new:
             suffix = f" x{count}" if count > 1 else ""
-            lines.append(f"  + [{priority}] {algorithm} in {location}{suffix}")
+            lines.append(printable(f"  + [{priority}] {algorithm} in {location}{suffix}"))
     if result.resolved:
         lines.append(f"resolved findings ({sum(c for _, c in result.resolved)}):")
         for (algorithm, location, priority), count in result.resolved:
             suffix = f" x{count}" if count > 1 else ""
-            lines.append(f"  - [{priority}] {algorithm} in {location}{suffix}")
+            lines.append(printable(f"  - [{priority}] {algorithm} in {location}{suffix}"))
     return "\n".join(lines) + "\n"
 
 

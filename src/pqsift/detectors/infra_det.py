@@ -72,7 +72,7 @@ _LOOSE_KEY = re.compile(
     r"(?:signature|signer|scheme|parameterset|paramset|tree|ots|fallback|primary|secondary|primitive"
     r"|crypto|group|kem|sig|suite|auth|prf|integrity|transform|jwsalg|padding|keyexchangemethod)$"
 )
-_DISABLING_KEY = re.compile(r"disabled|excluded?|denied|denylist|forbid|blocked", re.I)
+_DISABLING_KEY = re.compile(r"disable|excluded?|denied|denylist|forbid|blocked", re.I)
 _SIZE_KEY = re.compile(
     r"(?:rsabits|keysize|keybits|keylength|modulus|modulusbits|bits|size|defaultbits)$"
 )
@@ -85,6 +85,7 @@ _INLINE = re.compile(
 )
 _DH_SIZE = re.compile(r"(?:default-dh-param|dh-param-size|dhparam-bits)\s+[\"']?(\d{3,5})\b")
 _STATEMENTS = re.compile(r"(\"[^\"]*\"|'[^']*')|([;{}])")
+_JSON_TEXT = re.compile(r"\"(?:[^\"\\]|\\.)*\",?")
 _WIREGUARD = re.compile(r"^\s*\[(?:Interface|WireGuardPeer|WireGuard)\]\s*$", re.I)
 _SPLIT = re.compile(r"[\s,:;\"'\[\](){}|]+")
 #: SBOM and CBOM documents describe other software, with a checksum per file
@@ -104,6 +105,13 @@ _SSH_KEYGEN = re.compile(r"\bssh-keygen\b([^\n|;&]*)")
 _KEYTOOL = re.compile(r"\bkeytool\b([^\n|;&]*)")
 _KEY_EXCHANGE_KEYS = re.compile(r"kex|ecdh|curves?$|groups$|keyexchange|curvepreferences")
 _LOOKAROUND = 8
+
+
+def _is_prose(value: str) -> bool:
+    """Whether a value is a sentence, where ``des`` is French and not a cipher."""
+    words = value.strip("\"' ").split()
+    plain = [w for w in words if re.fullmatch(r"[^\W\d_]*[^\W\d_A-Z][^\W\d_]*[.,;:!?)]*", w)]
+    return len([w for w in plain if not parse(w)]) >= 2 and 2 * len(plain) > len(words)
 
 
 def _flag(arguments: str, *names: str) -> str | None:
@@ -140,6 +148,8 @@ class InfraDetector(Detector):
         lines = [line if len(line) <= MAX_LINE else "" for line in tame(content).splitlines()]
         out = Reporter(path, lines, self.name)
         code = [self._strip_comment(path, line) for line in lines]
+        if path.suffix.lower() == ".json":  # a list item with spaces is text, not a setting
+            code = ["" if " " in x and _JSON_TEXT.fullmatch(x.strip()) else x for x in code]
         self._settings(code, out)
         self._wireguard(code, out)
         for number, line in enumerate(code, start=1):
@@ -260,13 +270,25 @@ class InfraDetector(Detector):
             whole = [v for v in re.split(r"[\s,;\"'\[\]]+", value) if v]
             if not _LOOSE_KEY.search(compact) or not whole or not all(map(parse, whole)):
                 return
+        if _is_prose(value):
+            return
         value = _CHECKSUM.sub(" ", value)
         key_exchange = bool(_KEY_EXCHANGE_KEYS.search(compact))
+
+        def signs(parsed: Parsed) -> bool:
+            """``curve: secp256k1``, or a curve beside the word ECDSA, is for signatures."""
+            if not compact.endswith("curve") or "ecdh" in compact:
+                return False
+            near = " ".join(self._siblings(lines, position))
+            return parsed.curve == "secp256k1" or "ecdsa" in (compact + near).lower()
+
         for token in _SPLIT.split(value):
             if len(token) < 2 or token.startswith(("!", "-", "$", "%")):
                 continue
             for parsed in self._parse(token.lstrip("+^"), compact):
-                if parsed.algorithm == "ECDSA" and key_exchange:
+                if "cipher" in compact and re.match(r"(?:SSL|TLS)-\d", parsed.algorithm):
+                    continue  # in a cipher list, SSLv3 names suites, not the protocol
+                if parsed.algorithm == "ECDSA" and key_exchange and not signs(parsed):
                     parsed = Parsed("ECDH", Family.KEY_EXCHANGE, curve=parsed.curve)
                 size = None
                 if parsed.algorithm in ("RSA", "DSA", "DH", "AES") and not parsed.key_size:

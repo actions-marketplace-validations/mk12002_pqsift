@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from pqsift.cli import main
@@ -161,3 +162,51 @@ def test_cbom_top_level_accepted_count(tmp_path):
     doc = json.loads(cbom_emitter.emit(cbom))
     props = {p["name"]: p["value"] for p in doc["properties"]}
     assert props["pqsift:accepted"] == "1"
+
+
+def test_a_failed_gate_names_the_new_finding(tmp_path, capsys):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "old.py").write_text(BROKEN_PY, encoding="utf-8")
+    assert main(["scan", str(repo), "--format", "cbom", "--out", str(tmp_path / "old")]) == 0
+    (repo / "new.py").write_text(BROKEN_PY, encoding="utf-8")
+    capsys.readouterr()
+    gate = ["--baseline", str(tmp_path / "old" / "cbom.json"), "--fail-on", "P0"]
+    assert main(["scan", str(repo), "--out", str(tmp_path / "out"), *gate]) == 1
+    errors = capsys.readouterr().err
+    assert "+ P0 MD5 in new.py" in errors
+    assert "old.py" not in errors
+
+
+def test_the_summary_says_what_to_change_first(tmp_path, capsys):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "app.py").write_text(BROKEN_PY + "hashlib.md5(b'y')\n", encoding="utf-8")
+    main(["scan", str(repo), "--out", str(tmp_path / "out")])
+    out = capsys.readouterr().out
+    assert re.search(r"P0  MD5 +2 places  ->  SHA-256", out)
+    ecb = 'class A { Object c = Cipher.getInstance("AES/ECB/PKCS5Padding"); }'
+    (repo / "app.py").unlink()
+    (repo / "A.java").write_text(ecb, encoding="utf-8")
+    main(["scan", str(repo), "--out", str(tmp_path / "out")])
+    assert "P0  AES in ECB mode" in capsys.readouterr().out
+    assert "AES in ECB mode" in (tmp_path / "out" / "report.html").read_text(encoding="utf-8")
+    main(["plan", str(repo)])
+    assert "**AES in ECB mode**" in capsys.readouterr().out
+    (repo / "A.java").unlink()
+    (repo / "app.py").write_text(SAFE_PY, encoding="utf-8")
+    main(["scan", str(repo), "--out", str(tmp_path / "out")])
+    assert "what to change first" not in capsys.readouterr().out
+
+
+def test_the_plan_lists_what_ships_before_tests(tmp_path, capsys):
+    (tmp_path / "a_tests" / "tests").mkdir(parents=True)
+    (tmp_path / "src").mkdir()
+    weak = "import hashlib\nhashlib.sha1(b'x')\nhashlib.sha1(b'y')\n"
+    (tmp_path / "a_tests" / "tests" / "t.py").write_text(weak, encoding="utf-8")
+    (tmp_path / "src" / "app.py").write_text(BROKEN_PY, encoding="utf-8")
+    main(["plan", str(tmp_path)])
+    plan = capsys.readouterr().out
+    assert plan.index("MD5") < plan.index("SHA-1")
+    main(["scan", str(tmp_path), "--out", str(tmp_path / "o")])
+    assert "(2 in tests)" in capsys.readouterr().out

@@ -23,16 +23,18 @@ from functools import cached_property, lru_cache
 from pqsift.detectors.base import LineIndex, SharedConstants, tame
 from pqsift.detectors.source_fold import SourceFolder, unescape
 
+#: ``(?<!\\)``: a quote that follows a backslash does not open a string. It also keeps
+#: matching linear, because text without a closing quote is then tried only once.
 _C_LIKE = re.compile(
-    r"(?P<s>\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"
+    r"(?P<s>(?<!\\)\"(?:\\.|[^\"\\\n])*\"|(?<!\\)'(?:\\.|[^'\\\n])*'|(?<!\\)`(?:\\.|[^`\\])*`)"
     r"|(?P<c>//[^\n]*|/\*.*?(?:\*/|\Z))",
     re.DOTALL,
 )
 _HASH_LIKE = re.compile(
-    r"(?P<s>\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*')|(?P<c>(?<![\w$&{])#[^\n]*)"
+    r"(?P<s>(?<!\\)\"(?:\\.|[^\"\\\n])*\"|(?<!\\)'(?:\\.|[^'\\\n])*')|(?P<c>(?<![\w$&{])#[^\n]*)"
 )
 _PHP_LIKE = re.compile(
-    r"(?P<s>\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')"
+    r"(?P<s>(?<!\\)\"(?:\\.|[^\"\\])*\"|(?<!\\)'(?:\\.|[^'\\])*')"
     r"|(?P<c>//[^\n]*|#(?!\[)[^\n]*|/\*.*?(?:\*/|\Z))",
     re.DOTALL,
 )
@@ -43,17 +45,17 @@ _NON_NEWLINE = re.compile(r"[^\n]")
 #: a string or integer literal
 _LITERAL = r"(?:\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`[^`$\n]*`|\d[\d_]*[uUlL]*)"
 _DEFINITION = re.compile(
-    r"(?:(?P<name>[A-Za-z_$][\w$]*)|[\"'](?P<key>[\w.$-]+)[\"'])"
-    r"(?P<brackets>\s*\[\s*\w*\s*\])?"
-    r"(?:\s*\??:\s*[A-Za-z_][\w.<>\[\], |]*?(?==))?"
-    r"\s*(?:=>|:=|=(?!=)|:(?!:)|,(?=\s*[\"'])|\()\s*"
-    r"(?:\{\s*|\[\s*)?(?P<values>" + _LITERAL + r"(?:\s*,\s*" + _LITERAL + r")*)"
+    r"(?:(?<![\w$])(?P<name>[A-Za-z_$][\w$]{0,127})|[\"'](?P<key>[\w.$-]+)[\"'])"
+    r"(?P<brackets>\s*+\[\s*+\w*\s*+\])?"
+    r"(?:\s*+\??:\s*+[A-Za-z_][\w.<>\[\], |]*?(?==))?"
+    r"\s*+(?:=>|:=|=(?!=)|:(?!:)|,(?=\s*+[\"'])|\()\s*+"
+    r"(?:\{\s*+|\[\s*+)?(?P<values>" + _LITERAL + r"(?:\s*+,\s*" + _LITERAL + r")*)"
 )
 _DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)[ \t]+(" + _LITERAL + r")", re.MULTILINE)
 _ONE_LITERAL = re.compile(_LITERAL)
 _FUNCTION = re.compile(
-    r"\b(?P<name>[A-Za-z_$][\w$]*)\s*\((?P<params>[^(){};]{1,400})\)"
-    r"\s*(?:throws\s[\w., ]+|:\s*[\w<>\[\]. |]+|->\s*[\w<>&: ]+|[\w*.\[\]]+)?\s*\{"
+    r"(?<![\w$])(?P<name>[A-Za-z_$][\w$]{0,127})\s*+\((?P<params>[^(){};]{1,400})\)"
+    r"\s*+(?:throws\s[\w., ]++|:\s*+[\w<>\[\]. |]++|->\s*+[\w<>&: ]++|[\w*.\[\]]+)?\s*+\{"
 )
 _NOT_FUNCTIONS = frozenset({"if", "for", "while", "switch", "catch", "return", "synchronized"})
 _TRAILING_CALL = re.compile(
@@ -64,7 +66,10 @@ _TRAILING_CALL = re.compile(
 _MAX_VALUES = 4
 _MAX_ARGS_SPAN = 4000
 _MAX_CALL_SITES = 50
-_CALL = re.compile(r"(?<![\w$])([A-Za-z_$][\w$]*)\s*\(")
+#: the arguments read in one file may add up to this many times its length
+_READS = 10
+_PUNCTUATION = re.compile(r"\\.|[\"'`()\[\]{},]", re.DOTALL)
+_CALL = re.compile(r"(?<![\w$])([A-Za-z_$][\w$]*)\s*+\(")
 
 Value = str | int
 
@@ -95,6 +100,7 @@ class Source:
     ) -> None:
         self._shared = shared or SharedConstants()
         self._passed: dict[tuple[int, int], list[Value]] = {}
+        self._read = 0
         content = tame(content)
         self.raw_lines = content.splitlines()
         self.code = _blank_comments(content, style)
@@ -123,14 +129,16 @@ class Source:
         """Top-level arguments of the call whose ``(`` is at ``open_paren``."""
         depth, start, args = 0, open_paren + 1, []
         quote = ""
-        end = min(len(self.code), open_paren + _MAX_ARGS_SPAN)
-        i = open_paren
-        while i < end:
-            ch = self.code[i]
+        # A file made of nested or unclosed calls must not cost its length squared.
+        span = _MAX_ARGS_SPAN if self._read < _READS * len(self.code) + 200_000 else 200
+        end = min(len(self.code), open_paren + span)
+        i = end
+        for m in _PUNCTUATION.finditer(self.code, open_paren, end):
+            ch, i = m.group(), m.start()
+            if len(ch) > 1:  # an escaped character
+                continue
             if quote:
-                if ch == "\\":
-                    i += 1
-                elif ch == quote:
+                if ch == quote:
                     quote = ""
             elif ch in "\"'`":
                 quote = ch
@@ -141,10 +149,10 @@ class Source:
                 if depth == 0:
                     args.append(self.code[start:i].strip())
                     break
-            elif ch == "," and depth == 1:
+            elif depth == 1:
                 args.append(self.code[start:i].strip())
                 start = i + 1
-            i += 1
+        self._read += i - open_paren
         return [a for a in args if a] if args != [""] else []
 
     # -- literal resolution -------------------------------------------------
@@ -236,7 +244,7 @@ class Source:
             parts = re.split(r"\$\{([^{}]*)\}", expression[1:-1])
             parts = [p if i % 2 else f'"{p}"' for i, p in enumerate(parts)]
         elif "+" in expression:
-            parts = re.split(r"\s*\+\s*(?=(?:[^\"']*[\"'][^\"']*[\"'])*[^\"']*$)", expression)
+            parts = re.split(r"\s*+\+\s*(?=(?:[^\"']*[\"'][^\"']*[\"'])*[^\"']*$)", expression)
         else:
             return None
         if not 1 < len(parts) <= 8:
@@ -303,5 +311,7 @@ class Source:
     def assigned_to(self, offset: int) -> str | None:
         """Variable the expression at ``offset`` is assigned to, if any."""
         head = self.code[max(0, offset - 200) : offset]
-        m = re.search(r"([A-Za-z_$][\w$]*)\s*(?:,\s*\w+\s*)?(?::=|=)\s*(?:[\w.]+\s*\(\s*)?$", head)
+        m = re.search(
+            r"([A-Za-z_$][\w$]*)\s*+(?:,\s*+\w+\s*+)?(?::=|=)\s*+(?:[\w.]+\s*+\(\s*+)?$", head
+        )
         return m.group(1) if m else None

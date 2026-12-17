@@ -1,19 +1,41 @@
 name: release
 
+# Runs when a version tag is pushed (`git tag v0.5.0`). Order: build and test, then PyPI (waits for
+# approval in the "pypi" environment), then the GitHub release and the container image. Nothing is
+# public until PyPI has accepted the files. One-time setup: DISTRIBUTION.md, part D.
+
 on:
   push:
     tags: ["v*"]
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
+      id-token: write # this and the next sign the build provenance
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - name: The tag, the version and the release text must agree
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/pqsift/__init__.py)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+          if [ ! -s ".github/releases/$GITHUB_REF_NAME.md" ]; then
+            echo "::error::.github/releases/$GITHUB_REF_NAME.md is missing"
+            exit 1
+          fi
       - name: Verify the tag's code passes its own gate
         run: |
           pip install -e ".[dev]"
@@ -22,27 +44,62 @@ jobs:
         run: |
           pip install build twine
           python -m build
-          twine check dist/*
-      - name: Upload dist for the publish job
-        uses: actions/upload-artifact@v4
+          twine check --strict dist/*
+      # lets anyone check that a download was built here, from this commit:
+      #   gh attestation verify pqsift-*.whl --repo <owner>/pqsift
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/*
-      - name: Create GitHub release with artifacts
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*
-          generate_release_notes: true
 
-  # Needs no setup: the workflow token can push to this repository's registry.
-  image:
+  pypi:
     needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # trusted publishing (OIDC): no API token needed
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github-release:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # creates the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+            --title "pqsift $GITHUB_REF_NAME" --notes-file ".github/releases/$GITHUB_REF_NAME.md"
+
+  image:
+    needs: pypi
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Build and push the container image
         env:
           TOKEN: ${{ github.token }}
@@ -51,22 +108,3 @@ jobs:
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker build -t "$image:${GITHUB_REF_NAME#v}" -t "$image:latest" .
           docker push --all-tags "$image"
-
-  # Publishing to PyPI is opt-in: it only runs once the maintainer has (1) created
-  # the project on PyPI and (2) configured a Trusted Publisher for this repo +
-  # workflow, then created a "pypi" GitHub Environment. Until then this job is a
-  # no-op-safe placeholder (it needs the environment to run). See RELEASING.md.
-  pypi:
-    needs: build
-    runs-on: ubuntu-latest
-    environment: pypi
-    permissions:
-      id-token: write        # trusted publishing (OIDC) — no API token needed
-    steps:
-      - name: Download dist
-        uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1

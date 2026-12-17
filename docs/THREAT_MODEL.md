@@ -12,12 +12,19 @@ what pqsift does with that access, and what it will never do.
   scan. Source files are read in two passes, because constants
   defined in one file can name the algorithm used in another.
 - **Writes reports** (CBOM JSON, HTML, SARIF, Markdown) to the local output directory you choose.
+- **Refuses planted links.** If the project being scanned contains the output folder, or a report in
+  it, as a symbolic link, pqsift stops instead of writing to where the link points.
 - **Answers an AI assistant**, only if you start `pqsift mcp`. It talks over standard input and
   output, opens no port, writes nothing, and refuses paths outside the folder it was started with.
   What it returns (paths, algorithm names, snippets) goes to the assistant you connected, which may
   send it to its provider.
-- **Nothing else.** There is no network code anywhere in the package: no telemetry, no update
-  check, no rule download, no upload. Determinism is a design requirement precisely so output
+- **Asks an AI model, only if you run `pqsift review`.** It sends about 25 lines around each of the
+  most urgent findings, with file name and algorithm, to the provider you chose. Files that hold keys are
+  never sent, and values that look like secrets are replaced first. That is a heuristic and can miss
+  one, so run it with `--show` first to see the exact text. What happens to it then is governed by your
+  agreement with that provider. With Ollama nothing leaves your computer.
+- **Nothing else.** No telemetry, no update check, no rule download, no upload. The one file with network
+  code (`pqsift/ai/provider.py`) is not loaded by any other command, and a test enforces that. Determinism is a design requirement precisely so output
   can be diffed and audited.
 
 ## Handling of secret material
@@ -44,15 +51,21 @@ what pqsift does with that access, and what it will never do.
 
 - Exploit generation or proof-of-concept attack code of any kind.
 - Code that attempts to break, brute-force, or downgrade cryptography.
-- Network I/O.
+- Network I/O outside `pqsift review`.
 - Fabricated security data: no invented CVEs, CVSS scores, vendor advisories, or statistics.
   The knowledge base encodes established cryptographic facts and references standards by name.
 
 ## Residual risks for users
 
+- **An AI review can be wrong, or be talked into something.** The code it reads may contain text
+  written for it. So its answers never change a priority, a score or a gate. Do not accept a finding
+  only because a model called it harmless.
 - **Report files are themselves sensitive.** A CBOM tells an attacker where your weak crypto
   lives. Treat `pqsift-report/` like an internal audit artifact: don't publish it, don't
   commit it (the default output directory is in `.gitignore`).
+- **`pqsift.toml` belongs to the project being scanned.** It can accept findings and exclude folders,
+  so whoever may change it can quiet the scan. Accepted findings stay visible in every report. In a
+  pull-request gate, review changes to that file as you would review changes to the workflow.
 - **Pull-request comments are as public as the repository.** The Action's `comment` and the job
   summary show findings to everyone who can read it.
 - **Scan output includes file paths and one-line snippets.** The redaction filter is
@@ -60,6 +73,7 @@ what pqsift does with that access, and what it will never do.
   owns the code.
 - **A malicious repository cannot execute code via pqsift** (files are parsed, never
   imported or executed), but pathological inputs are still parsed — the walker's size cap and
-  the defensive parsers (fuzz-tested) bound the blast radius to CPU time. Working out assembled
+  the defensive parsers (fuzz-tested) bound the blast radius to CPU time, and tests keep that time
+  proportional to the size of a file. Working out assembled
   names is done by a small evaluator with a fixed list of text operations and a step limit; it
   cannot import, open or call anything.

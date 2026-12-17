@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.mk12002/pqsift",
+  "title": "pqsift",
+  "description": "Find the cryptography in a codebase, see what quantum computers will break, and plan the fix.",
+  "version": "0.5.0",
+  "websiteUrl": "https://mk12002.github.io/pqsift/",
+  "repository": {
+    "url": "https://github.com/mk12002/pqsift",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "pqsift",
+      "version": "0.5.0",
+      "runtimeHint": "uvx",
+      "transport": { "type": "stdio" },
+      "packageArguments": [{ "type": "positional", "value": "mcp" }]
+    }
+  ]
+}

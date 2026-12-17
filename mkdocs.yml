@@ -1,5 +1,6 @@
 site_name: pqsift
-site_description: Crypto-agility and post-quantum-readiness scanner (CBOM)
+site_description: Find the cryptography in your code, see what quantum computers will break, and get a plan to fix it.
+site_author: Mohit Kumar
 site_url: https://mk12002.github.io/pqsift/
 repo_url: https://github.com/mk12002/pqsift
 repo_name: mk12002/pqsift
@@ -44,6 +45,7 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Explained simply: PROJECT_EXPLAINED.md
+  - Proof on real projects: PROOF.md
   - Command & config reference: reference.md
   - Comparison to other tools: COMPARISON.md
   - Accuracy & benchmarks: ACCURACY_NOTES.md

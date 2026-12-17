@@ -14,8 +14,12 @@ import base64
 import fnmatch
 import logging
 import os
+import stat
+from collections import deque
 from collections.abc import Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+from typing import NamedTuple
 
 from pqsift.core.der import looks_like_certificate
 from pqsift.core.ignore import IgnoreRules
@@ -67,6 +71,24 @@ _PROGRAM_MAGIC = (
 )
 
 
+#: threads that open files, and how many files they may be ahead
+_READERS = 8
+_READ_AHEAD = 32
+#: files above this size are read one at a time
+_LARGE = 2_000_000
+#: characters kept between the two passes of a scan
+_REMEMBER_LIMIT = 150_000_000
+
+
+class _Loaded(NamedTuple):
+    """What reading one file gave: text, or bytes of a binary, or a reason to skip it."""
+
+    text: str | None = None
+    raw: bytes = b""
+    problem: str = ""
+    large: bool = False
+
+
 class Walker:
     """Walks a directory tree (or single file) applying all skip rules."""
 
@@ -88,13 +110,34 @@ class Walker:
         self._ignore = IgnoreRules(root) if respect_gitignore and root.is_dir() else None
         #: bytes of the binary file yielded last
         self.raw = b""
+        self._known: dict[Path, _Loaded] = {}
+        self._remembered: dict[Path, _Loaded] = {}
+        self._remembered_size = 0
 
-    def walk(self) -> Iterator[tuple[Path, str | None]]:
-        """Yield (path, text content) pairs; content is None for binary files."""
+    def walk(self, remember: bool = False) -> Iterator[tuple[Path, str | None]]:
+        """Yield (path, text content) pairs; content is None for binary files.
+
+        Files are opened by a few threads, because virus scanners make opening
+        a file slow on many machines. The order stays that of the folder tree.
+        ``remember`` keeps text for a later walk by the walker that ``adopt``s it.
+        """
+        waiting: deque[tuple[Path, Future[_Loaded] | _Loaded]] = deque()
+        with ThreadPoolExecutor(max_workers=_READERS) as pool:
+            for path in self._paths():
+                known = self._known.pop(path, None)
+                waiting.append((path, known or pool.submit(self._load, path)))
+                if len(waiting) >= _READ_AHEAD:
+                    yield from self._deliver(*waiting.popleft(), remember)
+            while waiting:
+                yield from self._deliver(*waiting.popleft(), remember)
+
+    def adopt(self, earlier: Walker) -> None:
+        """Reuse what an earlier walk over the same files remembered."""
+        self._known = earlier._remembered
+
+    def _paths(self) -> Iterator[Path]:
         if self.root.is_file():
-            item = self._load(self.root)
-            if item is not None:
-                yield self.root, (None if item == _BINARY else item)
+            yield self.root
             return
         for dirpath, dirnames, filenames in os.walk(self.root, followlinks=False):
             dirnames[:] = sorted(
@@ -107,57 +150,78 @@ class Walker:
                 path = Path(dirpath, filename)
                 if self._excluded(path, is_dir=False):
                     self._skip(path, "excluded")
-                    continue
-                content = self._load(path)
-                if content is not None:
-                    yield path, (None if content == _BINARY else content)
+                else:
+                    yield path
+
+    def _deliver(
+        self, path: Path, pending: Future[_Loaded] | _Loaded, remember: bool
+    ) -> Iterator[tuple[Path, str | None]]:
+        loaded = pending.result() if isinstance(pending, Future) else pending
+        if loaded.large:
+            loaded = self._load(path, read_large=True)
+        if loaded.problem:
+            self._skip(path, loaded.problem)
+            return
+        if remember and loaded.text is not None:
+            self._remembered_size += len(loaded.text)
+            if self._remembered_size <= _REMEMBER_LIMIT:
+                self._remembered[path] = loaded
+        self.raw = loaded.raw
+        yield path, loaded.text
 
     # -- skip rules -----------------------------------------------------------
 
     def _excluded(self, path: Path, is_dir: bool) -> bool:
-        rel = path.relative_to(self.root).as_posix()
-        candidates = (rel, path.name, rel + "/" if is_dir else rel)
-        for pattern in self.exclude:
-            if any(fnmatch.fnmatch(c, pattern) for c in candidates):
-                return True
+        if self.exclude:
+            rel = path.relative_to(self.root).as_posix()
+            candidates = (rel, path.name, rel + "/" if is_dir else rel)
+            for pattern in self.exclude:
+                if any(fnmatch.fnmatch(c, pattern) for c in candidates):
+                    return True
         return self._ignore is not None and self._ignore.ignored(path, is_dir)
 
     def _skip(self, path: Path, reason: str) -> None:
         self.stats.files_skipped += 1
         logger.debug("skipping %s: %s", path, reason)
+        if reason == "excluded":
+            return  # asked for, so not worth a warning
         if len(self.stats.skipped_reasons) < 200:  # keep the report bounded
-            self.stats.skipped_reasons.append(f"{path}: {reason}")
+            shown = path.relative_to(self.root) if path != self.root else path
+            self.stats.skipped_reasons.append(f"{shown.as_posix()}: {reason}")
 
     # -- loading ----------------------------------------------------------------
 
-    def _load(self, path: Path) -> str | None:
-        """Read a file defensively. Returns text, the binary sentinel, or None.
+    def _load(self, path: Path, read_large: bool = False) -> _Loaded:
+        """Read a file defensively; runs in a reader thread and changes no state.
 
         Symlinked files are skipped outright: a hostile repository could
         plant a symlink pointing outside the scan root (an SSH key, another
         tenant's files) and the victim's scan would read it and quote
         redacted fragments into a report. Not following file symlinks closes
         that hole; directory symlinks are already excluded by
-        ``os.walk(followlinks=False)``.
+        ``os.walk(followlinks=False)``. Anything that is not a regular file is
+        skipped too: opening a named pipe would wait forever.
         """
         try:
-            if path.is_symlink():
-                self._skip(path, "symlink (not followed: may point outside the scan root)")
-                return None
-            size = path.stat().st_size
+            info = path.lstat()
+            if stat.S_ISLNK(info.st_mode):
+                return _Loaded(problem="symlink (not followed: may point outside the scan root)")
+            if not stat.S_ISREG(info.st_mode):
+                return _Loaded(problem="not a regular file")
+            size = info.st_size
             if size > self.max_bytes and not self._is_program(path, size):
-                self._skip(path, f"exceeds size cap ({size} bytes)")
-                return None
-            raw = path.read_bytes()
+                return _Loaded(problem=f"exceeds size cap ({size} bytes)")
+            if size > _LARGE and not read_large:
+                return _Loaded(large=True)  # read one at a time, to bound memory
+            with path.open("rb") as file:
+                raw = file.read(max(self.max_bytes, size) + 1)
         except OSError as exc:
-            self._skip(path, f"unreadable ({exc.__class__.__name__})")
-            return None
+            return _Loaded(problem=f"unreadable ({exc.__class__.__name__})")
         if path.suffix.lower() in _CERTIFICATE_EXTENSIONS and looks_like_certificate(raw):
-            return _as_pem(raw)  # public material, so it can be read like its PEM form
+            return _Loaded(text=_as_pem(raw))  # public, so it can be read like its PEM form
         if b"\x00" in raw[:4096]:
-            self.raw = raw
-            return _BINARY
-        return raw.decode("utf-8", errors="replace")
+            return _Loaded(raw=raw)
+        return _Loaded(text=raw.decode("utf-8", errors="replace"))
 
     @staticmethod
     def _is_program(path: Path, size: int) -> bool:
@@ -174,7 +238,3 @@ _CERTIFICATE_EXTENSIONS = frozenset({".der", ".cer", ".crt"})
 def _as_pem(der: bytes) -> str:
     body = base64.b64encode(der).decode("ascii")
     return f"-----BEGIN CERTIFICATE-----\n{body}\n-----END CERTIFICATE-----\n"
-
-
-#: sentinel: file exists and is within limits, but is binary
-_BINARY = "\x00__pqsift_binary__"

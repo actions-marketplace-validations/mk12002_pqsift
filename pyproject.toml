@@ -1,26 +1,30 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pqsift"
 version = "0.5.0"
-description = "Crypto-agility and post-quantum-readiness scanner: builds a CBOM, grades quantum/classical risk, and emits a migration roadmap."
+description = "Find the cryptography in your code, see what quantum computers will break, and get a plan to fix it. Offline CBOM scanner for 12 languages."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Apache-2.0" }
-authors = [{ name = "pqsift contributors" }]
-keywords = ["cryptography", "post-quantum", "cbom", "pqc", "ml-kem", "security", "static-analysis", "sbom"]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Mohit Kumar" }]
+keywords = ["cryptography", "post-quantum", "post-quantum-cryptography", "cbom", "cyclonedx", "pqc", "ml-kem", "security", "static-analysis", "sbom", "sarif", "devsecops"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Intended Audience :: Information Technology",
-    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Topic :: Security",
+    "Topic :: Security :: Cryptography",
     "Topic :: Software Development :: Quality Assurance",
 ]
 # Runtime dependency policy: standard library ONLY. Every third-party
@@ -43,6 +47,7 @@ dev = [
 # Docs-site tooling only (not runtime). Build the site with: mkdocs serve / build.
 docs = [
     "mkdocs-material>=9.5",
+    "mkdocs<2", # 2.0 drops the plugins and themes this site uses
 ]
 
 [project.scripts]
@@ -70,8 +75,8 @@ ignore = ["E501"]
 [tool.bandit]
 # B105 (hardcoded_password_string) fires on algorithm-name string literals
 # like "DES" that this crypto-analysis tool compares constantly. pqsift
-# handles no credentials, tokens, or passwords anywhere (no network, no auth),
-# so B105 can have no true positive here. Skipped project-wide, by design.
+# contains no credentials; `pqsift review` reads its key from the environment,
+# so B105 has nothing to find here. Skipped project-wide, by design.
 skips = ["B105"]
 
 [tool.mypy]

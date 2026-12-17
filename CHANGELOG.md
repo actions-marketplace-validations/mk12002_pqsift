@@ -42,7 +42,24 @@ Scores and priorities change, so compare old and new CBOMs with care.
 - **`pqsift mcp`**: read-only MCP server for AI assistants.
 - **`--baseline`**: gate on new findings in a single command.
 - **GitHub Action** (`action.yml`) with pull-request comment, job summary and code scanning.
+- **Releases** go to PyPI first, then to GitHub with a signed record of where they were built. Tests
+  also run on Windows and macOS.
 - **Docker image**, built by the release workflow.
+- **`pqsift review`**: an optional second opinion on what each finding is used for, from OpenAI,
+  Anthropic, Gemini, OpenRouter, Azure, Ollama or any service with the OpenAI format. It is the only
+  command that uses the network, and it changes no priority, score or gate.
+- **Fast hashes on passwords** are reported, even sound ones: SHA-256 on a password is P2, with
+  Argon2id, scrypt or bcrypt as the replacement.
+- **What ships comes before tests** in the plan and in the terminal summary.
+- **The terminal says what to change first**, and a failed gate names the new findings.
+- **Report grouped by algorithm**: one table of what to change, then every place it is used. Findings
+  in tests are marked and counted. A report with a thousand findings is now readable.
+- **SSH and login protocols** in any language: SSH algorithm names, SSH public keys in source, SASL
+  SCRAM, CRAM-MD5 and DIGEST-MD5.
+- **Objective-C**, and far more of what people really use in Ruby, PHP, Rust and Swift, including
+  libcrux, pqcrypto, phpseclib, M2Crypto, Okio, jose-jwt, CryptoSwift and Werkzeug.
+- **[Proof page](docs/PROOF.md)**: 39 well-known projects at fixed commits, with pictures and a check
+  for every claim. `benchmarks/real_projects.py` repeats it.
 - **Assembled names** are worked out in Python, JavaScript, Java, C#, Go and C: joined, reversed,
   Base64, XOR, helper functions, reflection, renamed imports, macros. Nothing is run.
 - **Home-made cryptography**, recognised by published constants and by shape.
@@ -61,6 +78,20 @@ Scores and priorities change, so compare old and new CBOMs with care.
 - SARIF carries stable fingerprints and severity scores. The CBOM validates against CycloneDX 1.6
   and 1.7.
 
+### Security
+
+- **A planted symlink could make pqsift overwrite a file outside the project** when writing its report.
+  It now refuses, with exit code 2.
+- **File names could carry terminal and CI-log control codes** into the output. Control and
+  text-direction characters are now spelled out everywhere.
+- The HTML report has a content security policy that allows no scripts and no connections.
+- Reports name only the scanned folder, not its full path on your machine.
+- Files built to make pattern matching explode no longer slow a scan down; tests check growth. One
+  250 KB word in obfuscated JavaScript, or a very long comment, could stop a scan from finishing.
+- A test runs a full scan under Python's audit hooks and fails on any connection, started program or
+  stray write.
+- Every GitHub action is pinned to a commit, and releases carry a build provenance attestation.
+
 ### Fixed
 
 - `SHA384` written without a dash could be labelled as SHA-3.
@@ -69,13 +100,16 @@ Scores and priorities change, so compare old and new CBOMs with care.
   skipped.
 - Commented-out code was reported in the pattern-based languages.
 - Calls over several lines, and names held in constants, were missed.
-- Very long lines and long whitespace runs could take minutes.
+- Very long lines and long whitespace runs could take minutes. Files without cryptography are now
+  passed over quickly.
+- `secp256k1` and ECDSA curves in configuration were counted as key exchange.
 - The same usage could be reported by two detectors.
 - The published demo recording contained local folder names.
 
 ### Accuracy
 
-On CBOM-Benchmark's scored set, 390 of 410 cases (95.1%), up from 193 (47.1%) in v0.4, with no false
+On random samples from 13 projects never scanned before: 93% of findings correct, 96% of uses in the
+inventory, 68% at the exact line. On CBOM-Benchmark's scored set, 390 of 410 cases (95.1%), up from 193 (47.1%) in v0.4, with no false
 alarms on its clean files, by our own scorer. See [accuracy notes](docs/ACCURACY_NOTES.md) for what
 that does and does not mean. CI guards both numbers.
 

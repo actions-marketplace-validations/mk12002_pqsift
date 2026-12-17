@@ -1,5 +1,7 @@
 # pqsift
 
+<!-- mcp-name: io.github.mk12002/pqsift -->
+
 **Find the cryptography in your code, see what quantum computers will break, and get a plan to
 fix it.** pqsift scans a codebase, writes a Cryptographic Bill of Materials (CBOM), ranks every
 finding by urgency, and tells you which migration deadline it falls under.
@@ -15,19 +17,31 @@ finding by urgency, and tells you which migration deadline it falls under.
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.ZENODO_ID.svg)](https://doi.org/10.5281/zenodo.ZENODO_ID) -->
 
 ```bash
-pip install git+https://github.com/mk12002/pqsift   # "pip install pqsift" once it is on PyPI
+pip install pqsift
 pqsift .               # writes pqsift-report/report.html
 pqsift plan .          # prints what to change, in order
 ```
 
-No server, no account, no network access, no runtime dependencies.
+No server, no account, no runtime dependencies, and a scan never uses the network. A typical project takes seconds to
+a minute.
 
 <p align="center">
-  <img src="docs/images/terminal-scan.svg" alt="Terminal output of a pqsift scan with the fail-on P0 gate" width="760">
+  <a href="https://github.com/mk12002/pqsift/blob/main/docs/PROOF.md"><img src="https://raw.githubusercontent.com/mk12002/pqsift/main/docs/images/demo.svg" alt="pqsift scanning the OpenSSH source code and printing a migration plan" width="820"></a>
+  <br><em>A real scan of OpenSSH, which already protects its sessions with ML-KEM.</em>
 </p>
 
-New to the topic? Read [pqsift, explained simply](docs/PROJECT_EXPLAINED.md), or open the
-[sample report](https://mk12002.github.io/pqsift/sample-report.html).
+**[See it on 39 well-known projects](https://github.com/mk12002/pqsift/blob/main/docs/PROOF.md)** ·
+[Open a sample report](https://mk12002.github.io/pqsift/sample-report.html) ·
+[Explained simply](https://github.com/mk12002/pqsift/blob/main/docs/PROJECT_EXPLAINED.md)
+
+## Who it is for
+
+- **Developers** who were asked "where do we use RSA?" and need an answer today.
+- **Security and compliance teams** who must hand in a cryptographic inventory, or plan the move to
+  post-quantum cryptography.
+- **Maintainers** who want a pull request to fail when it adds MD5, without fixing ten years of old
+  code first.
+- **Researchers and students** who want to see how real software uses cryptography.
 
 ## Why now
 
@@ -56,15 +70,20 @@ Outside the US government these are planning references, not law.
 | `pqsift scan . --mandate us-federal` | fails on anything past its deadline |
 | `pqsift diff old.json new.json` | what a change added or removed |
 | `pqsift trend q1.json q2.json` | progress over time |
+| `pqsift review .` | optional: an AI model of your choice says what each finding is really used for |
 | `pqsift mcp` | lets AI assistants run all of this on your project |
 
 **What it reads**
 
-- **Code:** Python, Java/Kotlin/Scala, JavaScript/TypeScript, Go, C/C++, Rust, C#, Ruby, PHP, Swift.
+- **Code:** Python, Java/Kotlin/Scala, JavaScript/TypeScript, Go, C/C++/Objective-C, Rust, C#, Ruby,
+  PHP, Swift, and the libraries people really use: OpenSSL, BoringSSL, libsodium, mbedTLS, wolfSSL,
+  GnuTLS, BouncyCastle, RustCrypto, ring, rustls, CryptoKit, Spring Security, Django, Laravel, Rails.
   Names that are assembled (`"".join(["m","d","5"])`, `atob("bWQ1")`, reflection) are worked out
   without running anything.
 - **Home-made cryptography:** AES, DES, RC4, MD5, SHA, TEA, ChaCha20, textbook RSA and
   Diffie-Hellman written out by hand, recognised by their published constants or their shape.
+- **Names that only mean cryptography:** SSH algorithms, SASL logins such as `SCRAM-SHA-256` and
+  `CRAM-MD5`, TLS suites, in any language.
 - **Compiled files:** Linux, Windows and macOS programs, Go and .NET binaries, `.jar`, `.war`,
   `.class` and `.pyc`.
 - **Keys and certificates:** PEM and DER certificates, signing requests, DH parameters, SSH keys,
@@ -100,7 +119,7 @@ jobs:
 
 It scans the base commit as well, so an existing backlog does not block anyone: only findings the
 pull request introduces can fail it. All inputs are in the
-[reference](docs/reference.md#github-action).
+[reference](https://github.com/mk12002/pqsift/blob/main/docs/reference.md#github-action).
 
 **Docker:**
 
@@ -109,7 +128,7 @@ docker build -t pqsift https://github.com/mk12002/pqsift.git
 docker run --rm --network none -v "$PWD:/src:ro" pqsift plan /src
 ```
 
-**pre-commit:** see [docs/examples/.pre-commit-config.yaml](docs/examples/.pre-commit-config.yaml).
+**pre-commit:** see [docs/examples/.pre-commit-config.yaml](https://github.com/mk12002/pqsift/blob/main/docs/examples/.pre-commit-config.yaml).
 
 **AI assistants (MCP):** add this to your assistant's MCP configuration. The server is read-only
 and cannot leave the folder you give it.
@@ -118,15 +137,32 @@ and cannot leave the folder you give it.
 { "mcpServers": { "pqsift": { "command": "pqsift", "args": ["mcp", "--root", "."] } } }
 ```
 
+## A second opinion from AI, if you want one
+
+The explanations in reports are fixed text from a rule table: no AI, the same on every run. But a rule
+cannot see whether an MD5 names a cache file or stores a password. A language model reading the lines
+around it often can.
+
+```bash
+export OPENAI_API_KEY=...          # or ANTHROPIC_, GEMINI_, OPENROUTER_, AZURE_OPENAI_API_KEY
+pqsift review . --show             # see exactly what would be sent; sends nothing
+pqsift review . --model MODEL      # --list-models shows what your key can use
+```
+
+Ollama works without a key and keeps everything on your computer; any service with the OpenAI format
+works through `--base-url`. Values that look like secrets are removed before sending. The answers are
+opinions: they never change a priority, a score or a build result.
+[All options](https://github.com/mk12002/pqsift/blob/main/docs/reference.md#pqsift-review-path).
+
 ## How findings are ranked
 
 | Priority | Meaning | Examples |
 |---|---|---|
 | **P0** act now | unsafe today, or recordable and decryptable later | MD5, SHA-1, DES, RC4, ECB mode, RSA-1024; RSA/DH/ECDH key establishment |
 | **P1** before quantum | signatures Shor's algorithm will break | ECDSA, EdDSA, RSA used only for signing |
-| **P2** plan | deprecated, or risky use | 3DES, Blowfish, TLS 1.0/1.1, CBC without authentication, HMAC-SHA1 |
+| **P2** plan | deprecated, or risky use | 3DES, Blowfish, TLS 1.0/1.1, CBC without authentication, HMAC-SHA1, SHA-256 used directly on a password |
 | **P3** monitor | broken algorithm in a declared non-security use | `md5(..., usedforsecurity=False)` |
-| none | fine as is | AES (any key size), SHA-256, ChaCha20-Poly1305, PBKDF2, ML-KEM, ML-DSA |
+| none | fine as is | AES (any key size), SHA-256 elsewhere, ChaCha20-Poly1305, PBKDF2, ML-KEM, ML-DSA |
 
 AES-128 and SHA-256 are **not** flagged: NIST keeps both. If you must meet CNSA 2.0, which demands
 more, use `--policy cnsa2`.
@@ -136,25 +172,41 @@ P2 = 0.3, P3 = 0.1. Reports also show the share of **key establishment** that is
 post-quantum, since that deadline comes first. Both describe what pqsift could see. Neither is a
 probability of being breached. `pqsift rules list` prints the whole knowledge base.
 
-| Light | Dark |
-|:---:|:---:|
-| [![pqsift HTML report, light theme](docs/images/report-light.png)](docs/images/report-light.png) | [![pqsift HTML report, dark theme](docs/images/report-dark.png)](docs/images/report-dark.png) |
+## Does it work on real software?
 
-## How accurate is it?
+We ran it on 39 well-known projects, from WordPress and Redis to Kafka, Bitcoin Core and Signal:
+195,540 files and 10,842 findings in 17 minutes, all on one laptop. A few of them:
 
-Measured on [CBOM-Benchmark](https://github.com/Quantum-Core-Institute-Inc/CBOM-Benchmark), a
-public corpus with known answers, at a pinned commit:
+| Project | Language | Files | Findings | Score | Post-quantum | Time |
+|---|---|---:|---:|---:|---:|---:|
+| [openssh/openssh-portable](https://github.com/openssh/openssh-portable/tree/30708019cd) | C | 917 | 693 | 60 | 60% | 7 s |
+| [signalapp/libsignal](https://github.com/signalapp/libsignal/tree/ed4fb2a9f2) | Rust | 1,869 | 295 | 91 | 88% | 11 s |
+| [denoland/deno](https://github.com/denoland/deno/tree/e619bfc688) | Rust | 14,756 | 1,200 | 67 | 29% | 58 s |
+| [hashicorp/vault](https://github.com/hashicorp/vault/tree/1dbd3f21bc) | Go | 9,662 | 1,031 | 56 | 8% | 39 s |
+| [apache/kafka](https://github.com/apache/kafka/tree/8024750df3) | Java | 7,726 | 117 | 83 | 0% | 34 s |
+| [bitcoin/bitcoin](https://github.com/bitcoin/bitcoin/tree/e5c0f0b3ee) | C++ | 3,088 | 354 | 63 | 0% | 29 s |
+| [WordPress/WordPress](https://github.com/WordPress/WordPress/tree/118f68d8ba) | PHP | 5,312 | 366 | 38 | 0% | 76 s |
+| [redis/redis](https://github.com/redis/redis/tree/73407d8d86) | C | 1,959 | 21 | 24 | 0% | 21 s |
 
-| | 0.4 | 0.5 |
-|---|---:|---:|
-| Found, scored set (410 cases) | 193 (47%) | **390 (95.1%)** |
-| False alarms in its folder of clean files | 2 | **0** |
+A low score is not a security hole: most findings are ordinary RSA and elliptic curves that are fine
+today and have a deadline. [The full table, pictures, and how to repeat it](https://github.com/mk12002/pqsift/blob/main/docs/PROOF.md).
 
-How to read that: the scoring script is [ours](benchmarks/score_cbom_benchmark.py), not the
-publisher's, so do not compare the number with figures published elsewhere. Expect less on your own
-code: a benchmark holds the kinds of cases its authors thought of, and we worked on those kinds. CI
-fails if either number gets worse. The caveats, what is missed, and results on real projects are in
-[accuracy notes](docs/ACCURACY_NOTES.md).
+[![HTML report for HashiCorp Vault](https://raw.githubusercontent.com/mk12002/pqsift/main/docs/images/proof-vault-report.png)](https://github.com/mk12002/pqsift/blob/main/docs/PROOF.md#what-it-looks-like)
+
+**How often is it right?** Random samples from 13 projects it had never been
+run on, each judged by reading the code:
+
+| | |
+|---|---:|
+| Reported findings that are correct | **93%** (210 of 225) |
+| Uses of cryptography whose algorithm is in the inventory | **96%** (75 of 78) |
+| Uses reported at their exact line | **68%** (53 of 78) |
+
+On a [public benchmark](https://github.com/Quantum-Core-Institute-Inc/CBOM-Benchmark) with known
+answers it finds 390 of 410 cases (95.1%) with no false alarms on the clean files, by
+[our own scoring script](https://github.com/mk12002/pqsift/blob/main/benchmarks/score_cbom_benchmark.py). Version 0.4 found 193. CI fails if
+either number gets worse. How these were measured and what they do not mean is in the
+[proof page](https://github.com/mk12002/pqsift/blob/main/docs/PROOF.md#how-often-is-it-right) and the [accuracy notes](https://github.com/mk12002/pqsift/blob/main/docs/ACCURACY_NOTES.md).
 
 ## Living with findings
 
@@ -190,14 +242,14 @@ for f in cbom.sorted_findings():
     print(f.assessment.priority.value, f.asset.algorithm, f.asset.file_path, f.asset.line_number)
 ```
 
-More in [examples/](examples/).
+More in [examples/](https://github.com/mk12002/pqsift/tree/main/examples/).
 
 ## Limitations
 
 - **No findings does not mean no cryptography.** Algorithms chosen at run time, and the defaults a
   TLS library negotiates, are invisible to a scan of files.
 - **Container images and live servers are not scanned.** Use the tools in
-  [the comparison](docs/COMPARISON.md) for those.
+  [the comparison](https://github.com/mk12002/pqsift/blob/main/docs/COMPARISON.md) for those.
 - **Compiled files are read, not analysed.** pqsift sees imported functions, names and constants,
   and key sizes in x86-64 Linux programs. There are no line numbers, Rust symbols are not decoded,
   and a Go program that uses TLS lists everything TLS brings along, at low confidence.
@@ -211,20 +263,31 @@ More in [examples/](examples/).
   with them, they are P1.
 - **A dependency proves presence, not use**, so it is inventory without a priority.
 
-The ranked list of open gaps is in [docs/GAPS.md](docs/GAPS.md).
+The ranked list of open gaps is in [docs/GAPS.md](https://github.com/mk12002/pqsift/blob/main/docs/GAPS.md).
 
 ## Security
 
-pqsift makes no network calls, never runs the code it reads and skips symlinks. From a private key
+A scan makes no network calls (only the optional `pqsift review` does), never runs the code it reads, skips symlinks and refuses to write its
+report through one. Tests prove it: a full scan runs under Python's audit hooks and fails on any
+connection, started program or write outside the output folder. Hostile file names cannot act on your
+terminal, browser or CI log. From a private key
 it reads the public label (algorithm, curve, size) and never the secret; keys are never printed.
 Reports list where your weak cryptography is, so treat them as confidential.
-See [SECURITY.md](SECURITY.md) and the [threat model](docs/THREAT_MODEL.md).
+See [SECURITY.md](https://github.com/mk12002/pqsift/blob/main/SECURITY.md) and the [threat model](https://github.com/mk12002/pqsift/blob/main/docs/THREAT_MODEL.md).
+
+## Help make it better
+
+The most useful thing you can send is a line of real code that pqsift got wrong. The
+[*Wrong or missed finding*](https://github.com/mk12002/pqsift/issues/new?template=wrong_or_missed.yml)
+form takes a minute. New languages and libraries are small, self-contained additions:
+[CONTRIBUTING.md](https://github.com/mk12002/pqsift/blob/main/CONTRIBUTING.md) shows how. If pqsift saved you some work, a star helps others find it.
 
 ## More
 
-[Reference](docs/reference.md) · [Comparison with other tools](docs/COMPARISON.md) ·
-[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Citation](CITATION.cff)
+[Proof](https://github.com/mk12002/pqsift/blob/main/docs/PROOF.md) · [Reference](https://github.com/mk12002/pqsift/blob/main/docs/reference.md) · [Comparison with other tools](https://github.com/mk12002/pqsift/blob/main/docs/COMPARISON.md) ·
+[Contributing](https://github.com/mk12002/pqsift/blob/main/CONTRIBUTING.md) · [Changelog](https://github.com/mk12002/pqsift/blob/main/CHANGELOG.md) · [Citation](https://github.com/mk12002/pqsift/blob/main/CITATION.cff)
 
-![How a scan works](docs/images/architecture.svg)
+![How a scan works](https://raw.githubusercontent.com/mk12002/pqsift/main/docs/images/architecture.svg)
 
-Apache-2.0, see [LICENSE](LICENSE).
+Made by [Mohit Kumar](https://github.com/mk12002) and contributors, with the help of an AI coding assistant. Apache-2.0, see
+[LICENSE](https://github.com/mk12002/pqsift/blob/main/LICENSE).

@@ -15,3 +15,7 @@ pqsift-report/
 
 # Local engineering handbook / study notes (not part of the shipped project)
 pqsift_breakdown/
+
+# Launch drafts and unpublished reports (see DISTRIBUTION.md)
+private/
+site/

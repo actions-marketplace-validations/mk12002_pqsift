@@ -1,208 +1,296 @@
-"""Rust detector: RustCrypto crates, the openssl crate, and ring.
+"""Rust detector: RustCrypto crates, the openssl crate, ring, aws-lc-rs and rustls.
 
-Two signal sources, both regex (MEDIUM confidence — Rust tolerates unused
-``use`` items with only a warning, unlike Go):
-
-1. ``use`` declarations of algorithm-named crates (RustCrypto's naming is
-   highly regular: ``md5``, ``sha1``, ``aes_gcm``, ``chacha20poly1305``, ...).
-2. Distinctive call-site tokens from the ``openssl`` crate
-   (``Cipher::aes_128_ecb``, ``MessageDigest::md5``, ``Rsa::generate``) and
-   ``ring`` (``ring::aead::AES_256_GCM``, ``ring::signature::ED25519``).
+Two signals. ``use`` declarations name a crate and often the exact type
+(``use sha2::Sha512``), and call sites name an algorithm in a constant or a
+type (``Cipher::aes_256_gcm``, ``kx_group::X25519MLKEM768``). MEDIUM confidence:
+Rust only warns about an unused ``use``.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from pathlib import PurePath
 
-from pqsift.core.models import Confidence, CryptoAsset, Family
-from pqsift.detectors.base import Detector, make_snippet
+from pqsift.core.models import CryptoAsset, Family
+from pqsift.detectors.base import Detector, Reporter, rsa_usage
 from pqsift.detectors.source import Source
-from pqsift.rules.names import parse
+from pqsift.rules.names import Parsed, parse
 
-#: crate name (as it appears in `use crate::...`) -> (algorithm, family, mode, curve)
-_USE_MAP: dict[str, tuple[str, Family | None, str | None, str | None]] = {
-    "md5": ("MD5", Family.HASH, None, None),
-    "md-5": ("MD5", Family.HASH, None, None),
-    "sha1": ("SHA-1", Family.HASH, None, None),
-    "sha2": ("SHA-256", Family.HASH, None, None),
-    "sha3": ("SHA-3", Family.HASH, None, None),
-    "blake2": ("BLAKE2", Family.HASH, None, None),
-    "blake3": ("BLAKE3", Family.HASH, None, None),
-    "aes_gcm": ("AES", None, "GCM", None),
-    "aes_gcm_siv": ("AES", None, "GCM-SIV", None),
-    "aes_siv": ("AES", None, "SIV", None),
-    "chacha20poly1305": ("CHACHA20", None, None, None),
-    "chacha20": ("CHACHA20", None, None, None),
-    "rsa": ("RSA", None, None, None),
-    "dsa": ("DSA", Family.SIGNATURE, None, None),
-    "ed25519_dalek": ("EDDSA", Family.SIGNATURE, None, None),
-    "ed25519": ("EDDSA", Family.SIGNATURE, None, None),
-    "x25519_dalek": ("ECDH", Family.KEY_EXCHANGE, None, None),
-    "p256": ("ECDSA", None, None, "P-256"),
-    "p384": ("ECDSA", None, None, "P-384"),
-    "k256": ("ECDSA", None, None, "secp256k1"),
-    "argon2": ("ARGON2", Family.KDF, None, None),
-    "bcrypt": ("BCRYPT", Family.KDF, None, None),
-    "scrypt": ("SCRYPT", Family.KDF, None, None),
-    "pbkdf2": ("PBKDF2", Family.KDF, None, None),
-    "hmac": ("HMAC", Family.MAC, None, None),
-    "des": ("DES", None, None, None),
-    "rc4": ("RC4", None, None, None),
-    "blowfish": ("BLOWFISH", None, None, None),
-    "ml_kem": ("ML-KEM", Family.KEY_EXCHANGE, None, None),
-    "ml_dsa": ("ML-DSA", Family.SIGNATURE, None, None),
-    "pqcrypto_mlkem": ("ML-KEM", Family.KEY_EXCHANGE, None, None),
-    "pqcrypto_mldsa": ("ML-DSA", Family.SIGNATURE, None, None),
-    "slh_dsa": ("SLH-DSA", Family.SIGNATURE, None, None),
-    "pqc_kyber": ("ML-KEM", Family.KEY_EXCHANGE, None, None),
-    "md4": ("MD4", Family.HASH, None, None),
-    "hkdf": ("HKDF", Family.KDF, None, None),
+_KDF, _SIG, _KEX, _HASH, _MAC = (
+    Family.KDF, Family.SIGNATURE, Family.KEY_EXCHANGE, Family.HASH, Family.MAC,
+)  # fmt: skip
+
+#: crate -> what importing it means when the imported type does not say more
+_CRATES: dict[str, Parsed] = {
+    "md4": Parsed("MD4", _HASH),
+    "md5": Parsed("MD5", _HASH),
+    "sha1": Parsed("SHA-1", _HASH),
+    "sha1_smol": Parsed("SHA-1", _HASH),
+    "sha2": Parsed("SHA-256", _HASH),
+    "sha3": Parsed("SHA-3", _HASH),
+    "blake2": Parsed("BLAKE2", _HASH),
+    "blake3": Parsed("BLAKE3", _HASH),
+    "ripemd": Parsed("RIPEMD-160", _HASH),
+    "aes_gcm": Parsed("AES", mode="GCM"),
+    "aes_gcm_siv": Parsed("AES", mode="GCM-SIV"),
+    "aes_siv": Parsed("AES", mode="SIV"),
+    "chacha20poly1305": Parsed("CHACHA20"),
+    "chacha20": Parsed("CHACHA20"),
+    "rsa": Parsed("RSA"),
+    "dsa": Parsed("DSA", _SIG),
+    "ed25519_dalek": Parsed("EDDSA", _SIG),
+    "ed25519": Parsed("EDDSA", _SIG),
+    "x25519_dalek": Parsed("ECDH", _KEX),
+    "p256": Parsed("ECDSA", curve="P-256"),
+    "p384": Parsed("ECDSA", curve="P-384"),
+    "k256": Parsed("ECDSA", curve="secp256k1"),
+    "secp256k1": Parsed("ECDSA", curve="secp256k1"),
+    "argon2": Parsed("ARGON2", _KDF),
+    "bcrypt": Parsed("BCRYPT", _KDF),
+    "scrypt": Parsed("SCRYPT", _KDF),
+    "pbkdf2": Parsed("PBKDF2", _KDF),
+    "hkdf": Parsed("HKDF", _KDF),
+    "hmac": Parsed("HMAC", _MAC),
+    "des": Parsed("DES"),
+    "rc4": Parsed("RC4"),
+    "blowfish": Parsed("BLOWFISH"),
+    "ml_kem": Parsed("ML-KEM", _KEX),
+    "ml_dsa": Parsed("ML-DSA", _SIG),
+    "slh_dsa": Parsed("SLH-DSA", _SIG),
+    "pqcrypto_mlkem": Parsed("ML-KEM", _KEX),
+    "pqcrypto_mldsa": Parsed("ML-DSA", _SIG),
+    "pqc_kyber": Parsed("ML-KEM", _KEX),
+    "pqcrypto_kyber": Parsed("ML-KEM", _KEX),
+    "pqcrypto_dilithium": Parsed("ML-DSA", _SIG),
+    "pqcrypto_sphincsplus": Parsed("SLH-DSA", _SIG),
+    "pqcrypto_falcon": Parsed("FN-DSA", _SIG),
+    "fips203": Parsed("ML-KEM", _KEX),
+    "fips204": Parsed("ML-DSA", _SIG),
+    "fips205": Parsed("SLH-DSA", _SIG),
+    "libcrux_ml_kem": Parsed("ML-KEM", _KEX),
+    "libcrux_ml_dsa": Parsed("ML-DSA", _SIG),
+    "libcrux_sha3": Parsed("SHA-3", _HASH),
+    "p521": Parsed("ECDSA", curve="P-521"),
+    "ed448_goldilocks": Parsed("EDDSA", _SIG, curve="Ed448"),
+    "x448": Parsed("ECDH", _KEX, curve="X448"),
 }
-
-_USE_LINE = re.compile(r"^\s*(?:pub\s+)?use\s+([A-Za-z_][A-Za-z0-9_]*)\b")
-
-#: openssl-crate tokens
-_OPENSSL_CIPHER = re.compile(r"\bCipher::(aes|aria|camellia)_(\d+)_([a-z0-9_]+)\b")
-_OPENSSL_SIMPLE = {
-    re.compile(r"\bCipher::des_ede3\w*\b"): ("3DES", None, None),
-    re.compile(r"\bCipher::des_\w+\b"): ("DES", None, None),
-    re.compile(r"\bCipher::rc4\b"): ("RC4", None, None),
-    re.compile(r"\bCipher::chacha20\w*\b"): ("CHACHA20", None, None),
-    re.compile(r"\bMessageDigest::md5\b"): ("MD5", Family.HASH, None),
-    re.compile(r"\bMessageDigest::sha1\b"): ("SHA-1", Family.HASH, None),
-    re.compile(r"\bMessageDigest::sha256\b"): ("SHA-256", Family.HASH, None),
-    re.compile(r"\bMessageDigest::sha384\b"): ("SHA-384", Family.HASH, None),
-    re.compile(r"\bMessageDigest::sha512\b"): ("SHA-512", Family.HASH, None),
-}
-_OPENSSL_RSA_GENERATE = re.compile(r"\bRsa::generate\s*\(\s*(\d+)?")
-_OPENSSL_EC_CURVE = re.compile(r"\bNid::(X9_62_PRIME256V1|SECP256K1|SECP384R1|SECP521R1)\b")
-
-_RSA_NEW = re.compile(r"\bRsaPrivateKey::new\s*\([^,\n]+,\s*(\d+)\s*\)")
-_PARAMETER_SET = re.compile(r"\b(MlKem|MlDsa)(512|768|1024|44|65|87)\b")
-_RUSTLS_GROUP = re.compile(
-    r"\bkx_group::(X25519MLKEM768|SECP256R1MLKEM768|X25519|SECP256R1|SECP384R1)\b"
+_USE = re.compile(
+    r"^[ \t]*(?:pub(?:\([\w ]+\))?\s+)?use\s+(?:::)?(\w+)\b([^;]{0,600})", re.MULTILINE
 )
 
-#: ring tokens
-_RING = {
-    re.compile(r"\bdigest::SHA1\w*\b"): ("SHA-1", Family.HASH, None),
-    re.compile(r"\bdigest::SHA256\b"): ("SHA-256", Family.HASH, None),
-    re.compile(r"\bdigest::SHA384\b"): ("SHA-384", Family.HASH, None),
-    re.compile(r"\bdigest::SHA512\b"): ("SHA-512", Family.HASH, None),
-    re.compile(r"\baead::AES_128_GCM\b"): ("AES-128", None, "GCM"),
-    re.compile(r"\baead::AES_256_GCM\b"): ("AES-256", None, "GCM"),
-    re.compile(r"\baead::CHACHA20_POLY1305\b"): ("CHACHA20", None, None),
-    re.compile(r"\bagreement::X25519\b"): ("ECDH", Family.KEY_EXCHANGE, None),
-    re.compile(r"\bagreement::ECDH_P256\b"): ("ECDH", Family.KEY_EXCHANGE, None),
-    re.compile(r"\bagreement::ECDH_P384\b"): ("ECDH", Family.KEY_EXCHANGE, None),
-    re.compile(r"\bsignature::ED25519\b"): ("EDDSA", Family.SIGNATURE, None),
-    re.compile(r"\bsignature::ECDSA_P256\w*\b"): ("ECDSA", Family.SIGNATURE, None),
-    re.compile(r"\bsignature::ECDSA_P384\w*\b"): ("ECDSA", Family.SIGNATURE, None),
-    re.compile(r"\bsignature::RSA_PKCS1\w*\b"): ("RSA", Family.SIGNATURE, None),
-    re.compile(r"\bsignature::RSA_PSS\w*\b"): ("RSA", Family.SIGNATURE, None),
-    re.compile(r"\bpbkdf2::PBKDF2\w*\b"): ("PBKDF2", Family.KDF, None),
-}
+#: RustCrypto and similar types; the name itself is parseable after tidying
+_TYPE = (
+    r"Md4|Md5|Sha1|Sha224|Sha256|Sha384|Sha512|Sha3_(?:224|256|384|512)|Blake2[bs]\w*|Ripemd160"
+    r"|Aes(?:128|192|256)(?:Gcm(?:Siv)?|Ccm|Siv|Ctr)?|X?ChaCha20Poly1305|TdesEde3|Rc4"
+    r"|MlKem(?:512|768|1024)|MlDsa(?:44|65|87)"
+)
+_TYPES_IN_USE = re.compile(rf"\b({_TYPE})\b")
+_TYPE_CALL = re.compile(
+    rf"\b({_TYPE})\s*+::\s*+(?:<[^>\n]*>\s*+::\s*+)?"
+    r"(?:new\w*|default|digest\w*|generate\w*|from_\w+|hash)\s*+\("
+)
+#: distinctive enough to count wherever they appear
+_PARAMETER_SET = re.compile(r"\b(?:MlKem(?:512|768|1024)|MlDsa(?:44|65|87))\b")
+#: ``mlkem1024::encapsulate(..)``: libcrux, fips203 and pqcrypto use one module per size
+_PQ_MODULE = re.compile(
+    r"\b((?:ml_?kem|kyber|ml_?dsa|dilithium)_?\d{2,4})\s*+::\s*+"
+    r"(?:generate|encaps|decaps|keypair|sign|verify|detached|open|validate|KG)\w*"
+)
+_KEYED_TYPE = re.compile(
+    rf"\b(Hmac|Hkdf|SimpleHmac|pbkdf2_hmac)\s*+(?:::\s*+)?<\s*+(?:\w+::)*({_TYPE})\b"
+)
+#: a crate named in full: ``p384::ecdsa::SigningKey::from(k)``
+_QUALIFIED = re.compile(
+    r"(?<![\w:])(rsa|dsa|p256|p384|p521|k256|ed25519_dalek|x25519_dalek|aes_gcm|chacha20poly1305)"
+    r"((?:::\w+){0,3}::(?:\w*Key|Signature|\w*Secret|Oaep|Pss|\w*Gcm\w*|\w*Poly1305))(?:::<[^;\n(]{0,60}>)?::\w+\s*+\("
+)
+_RANDOM = re.compile(r"\bChaCha20Rng\s*+::\s*+\w+\s*+\(")
+_CRATE_CALL = re.compile(
+    r"(?<![\w:])(md5|sha1_smol|blake3|bcrypt|argon2|scrypt|pbkdf2)\s*+::\s*+"
+    r"(?:compute|hash\w*|verify\w*|scrypt|pbkdf2\w*|Hasher\s*+::\s*+new)\b"
+)
+
+#: the openssl crate
+_OPENSSL = re.compile(
+    r"\b(?:Cipher|SymmCipher)\s*+::\s*+((?:aes|aria|camellia|des|rc4|bf|chacha20|seed|sm4|cast5)\w*)"
+    r"|\bMessageDigest\s*+::\s*+((?:md|sha|ripemd|sm3)\w*)"
+    r"|\bMd\s*+::\s*+((?:md|sha|ripemd)\w*)\s*+\("
+)
+_RSA_GENERATE = re.compile(r"\bRsa\s*+::\s*+generate\w*\s*+\(\s*+([\w_]+)?")
+_RSA_NEW = re.compile(r"\bRsaPrivateKey\s*+::\s*+new\w*\s*+\(")
+_EC_CURVE = re.compile(r"\bNid\s*+::\s*+(X9_62_PRIME256V1|SECP\w+|BRAINPOOL\w+)\b")
+_PKEY = re.compile(r"\bPKey\s*+::\s*+generate_(ed25519|x25519|ed448|x448)\b")
+_TLS_VERSION = re.compile(
+    r"\b(?:SslVersion\s*+::\s*+(SSL3|TLS1(?:_[123])?)|version\s*+::\s*+(TLS1[23]))\b"
+)
+
+#: rustls names: group, signature scheme, suite
+_RUSTLS = re.compile(
+    r"\b(NamedGroup|kx_group|SignatureScheme|CipherSuite|cipher_suite)\s*+::\s*+([A-Za-z]\w+)"
+)
+#: ring and aws-lc-rs constants; only in files that use one of the two
+_RING_FILE = re.compile(r"\b(?:ring|aws_lc_rs)\s*+::|\bextern\s+crate\s+ring\b")
+_RING_QUALIFIED = re.compile(
+    r"\b(?:digest|aead|agreement|signature|hmac|hkdf|pbkdf2|kem|unstable)\s*+::\s*+([A-Z][A-Z0-9_]+)\b"
+)
+_RING_BARE = re.compile(
+    r"(?<![\w:])((?:ECDSA_P|RSA_P|ECDH_P|PBKDF2_HMAC_|HKDF_SHA|HMAC_SHA|ML_KEM_|ML_DSA_)[A-Z0-9_]+"
+    r"|ED25519|X25519|AES_(?:128|256)_GCM(?:_SIV)?|CHACHA20_POLY1305"
+    r"|SHA(?:1_FOR_LEGACY_USE_ONLY|256|384|512))\b"
+)
+
+
+def _ring(name: str) -> list[Parsed]:
+    """``ECDSA_P256_SHA256_ASN1_SIGNING`` and friends."""
+    m = re.match(r"ECDSA_P(\d+)(?:K1)?_(SHA\d+)", name)
+    if m:
+        curve = "secp256k1" if "P256K1" in name else f"P-{m.group(1)}"
+        return [Parsed("ECDSA", _SIG, curve=curve)]
+    m = re.match(r"ECDH_P(\d+)$", name)
+    if m:
+        return [Parsed("ECDH", _KEX, curve=f"P-{m.group(1)}")]
+    if name.startswith(("RSA_PKCS1", "RSA_PSS")):
+        digest = re.search(r"SHA(\d+)", name)
+        parsed = {"1": "SHA-1"}.get(digest.group(1), f"SHA-{digest.group(1)}") if digest else None
+        return [Parsed("RSA", _SIG, digest=parsed)]
+    m = re.match(r"(HKDF|HMAC|PBKDF2_HMAC)_SHA(1|\d{3})", name)
+    if m:
+        algorithm = m.group(1).split("_")[0]
+        return [
+            Parsed(algorithm, _MAC if algorithm == "HMAC" else _KDF, digest=f"SHA-{m.group(2)}")
+        ]
+    if name.startswith("SHA1"):
+        return parse("sha1")
+    return parse(re.sub(r"_(?:SIGNING|OPENSSH)$", "", name))
+
+
+def _type_name(name: str) -> list[Parsed]:
+    """``Aes256Gcm``, ``Sha3_256``, ``MlKem768``."""
+    name = re.sub(r"^Aes(\d+)(\w+)$", lambda m: f"aes-{m.group(1)}-{m.group(2)}", name)
+    name = {"TdesEde3": "3des", "aes-256-GcmSiv": "aes-256-gcm-siv"}.get(name, name)
+    if name.startswith("Blake2"):
+        name = "blake2"
+    return parse(name.removeprefix("X") if name.startswith("XCha") else name)
 
 
 class RustDetector(Detector):
-    """Regex detector for Rust sources using RustCrypto, openssl, or ring."""
+    """Detector for Rust sources."""
 
     name = "rust"
+    quick_check = True
 
     def applies_to(self, path: PurePath) -> bool:
         return path.suffix == ".rs"
 
     def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
-        lines = content.splitlines()
-        seen: set[tuple[int, str, str | None]] = set()
+        src = Source(content)
+        out = Reporter(path, src.raw_lines, self.name)
+        self._types(src, out)
+        self._openssl(src, out)
+        self._tls(src, out)
+        self._imports(src, out)
+        ring = _RING_FILE.search(src.tokens)
+        for pattern in (_RING_QUALIFIED, _RING_BARE) if ring else (_RING_QUALIFIED,):
+            for m in pattern.finditer(src.tokens):
+                for parsed in _ring(m.group(1)):
+                    out.add(src.line_of(m.start(1)), parsed)
+        for m in _PQ_MODULE.finditer(src.tokens):
+            for parsed in parse(m.group(1)):
+                out.add(src.line_of(m.start()), parsed)
+        for m in _PARAMETER_SET.finditer(src.tokens):
+            for parsed in parse(m.group()):
+                out.add(src.line_of(m.start()), parsed)
+        return out.assets
 
-        def emit(
-            line: int,
-            algorithm: str,
-            *,
-            key_size: int | None = None,
-            curve: str | None = None,
-            mode: str | None = None,
-            usage_family: Family | None = None,
-            note: str = "",
-        ) -> Iterator[CryptoAsset]:
-            key = (line, algorithm, mode)
-            if key in seen:
-                return
-            seen.add(key)
-            yield CryptoAsset(
-                algorithm=algorithm,
-                file_path=str(path),
-                line_number=line,
-                detector=self.name,
-                confidence=Confidence.MEDIUM,
-                snippet=make_snippet(lines, line),
-                key_size=key_size,
-                curve=curve,
-                mode=mode,
-                usage_family=usage_family,
-                note=note,
+    @staticmethod
+    def _imports(src: Source, out: Reporter) -> None:
+        """Imports, unless the same algorithm was already found where it is used."""
+        used = {a.algorithm for a in out.assets}
+        for m in _USE.finditer(src.tokens):
+            crate = _CRATES.get(m.group(1))
+            if crate is None:
+                continue
+            exact = [p for t in _TYPES_IN_USE.finditer(m.group(2)) for p in _type_name(t.group(1))]
+            same = [p for p in exact if p.algorithm.split("-")[0] == crate.algorithm.split("-")[0]]
+            family = None
+            if crate.algorithm == "ECDSA" and re.search(r"\b(?:ecdh|diffie_hellman)\b", m.group(2)):
+                crate, same = Parsed("ECDH", _KEX, curve=crate.curve), []
+            if crate.algorithm == "RSA":
+                family, _ = rsa_usage(src.tokens)
+            for parsed in same or [crate]:
+                if parsed.algorithm in used:
+                    continue
+                note = f"crate '{m.group(1)}' in use declaration"
+                out.add(src.line_of(m.start(1)), parsed, family=family, note=note)
+
+    @staticmethod
+    def _types(src: Source, out: Reporter) -> None:
+        keyed = []
+        for m in _KEYED_TYPE.finditer(src.tokens):
+            digest = next((p.algorithm for p in _type_name(m.group(2))), None)
+            kind = {"Hkdf": ("HKDF", _KDF), "pbkdf2_hmac": ("PBKDF2", _KDF)}
+            algorithm, family = kind.get(m.group(1), ("HMAC", _MAC))
+            out.add(src.line_of(m.start()), algorithm, family=family, digest=digest)
+            keyed.append(m.span())
+        for m in _TYPE_CALL.finditer(src.tokens):
+            if not any(a <= m.start() < b for a, b in keyed):
+                for parsed in _type_name(m.group(1)):
+                    out.add(src.line_of(m.start()), parsed)
+        for m in _QUALIFIED.finditer(src.tokens):
+            crate = _CRATES[m.group(1)]
+            if crate.algorithm == "ECDSA" and re.search("ecdh|diffie", m.group(2)):
+                crate = Parsed("ECDH", _KEX, curve=crate.curve)
+            signs = re.search("Signing|Verifying|Signature", m.group(2))
+            use = _SIG if signs and crate.algorithm == "RSA" else None
+            out.add(src.line_of(m.start()), crate, family=use)
+        for m in _RANDOM.finditer(src.tokens):
+            out.add(src.line_of(m.start()), "CHACHA20", note="as a random number generator")
+        for m in _CRATE_CALL.finditer(src.tokens):
+            out.add(src.line_of(m.start()), _CRATES[m.group(1)])
+
+    @staticmethod
+    def _openssl(src: Source, out: Reporter) -> None:
+        for m in _OPENSSL.finditer(src.tokens):
+            for parsed in parse(next(g for g in m.groups() if g)):
+                out.add(src.line_of(m.start()), parsed)
+        family, note = rsa_usage(src.tokens)
+        for m in _RSA_GENERATE.finditer(src.tokens):
+            size = src.integer(m.group(1), m.start()) if m.group(1) else None
+            out.add(src.line_of(m.start()), "RSA", family=family, key_size=size, note=note)
+        for m in _RSA_NEW.finditer(src.tokens):
+            args = src.arguments(m.end() - 1)
+            size = src.integer(args[1], m.start()) if len(args) > 1 else None
+            out.add(src.line_of(m.start()), "RSA", family=family, key_size=size, note=note)
+        for m in _EC_CURVE.finditer(src.tokens):
+            for parsed in parse(m.group(1).replace("X9_62_", "")):
+                out.add(src.line_of(m.start()), parsed)
+        for m in _PKEY.finditer(src.tokens):
+            for parsed in parse(m.group(1)):
+                out.add(src.line_of(m.start()), parsed)
+
+    @staticmethod
+    def _tls(src: Source, out: Reporter) -> None:
+        for m in _RUSTLS.finditer(src.tokens):
+            kind, name = m.groups()
+            if kind == "SignatureScheme":
+                name = re.sub(r"_NISTP(\d+)", r"_P\1", name)
+                found = _ring(name) if "_" in name else parse(name)
+                found = [p for p in found if p.family == _SIG]
+            elif kind in ("NamedGroup", "kx_group"):
+                found = [
+                    Parsed("ECDH", _KEX, curve=p.curve) if p.algorithm == "ECDSA" else p
+                    for p in parse(name)
+                ]
+                found = [p for p in found if p.family == _KEX]
+            else:
+                found = parse(name.replace("TLS13_", "TLS_"))
+            for parsed in found:
+                out.add(src.line_of(m.start()), parsed)
+        for m in _TLS_VERSION.finditer(src.tokens):
+            raw = (m.group(1) or m.group(2)).replace("_", ".")
+            raw = {"SSL3": "SSLv3", "TLS1": "TLSv1.0", "TLS12": "TLSv1.2", "TLS13": "TLSv1.3"}.get(
+                raw, raw
             )
-
-        code_lines = Source(content).code.splitlines()
-        for i, line_text in enumerate(code_lines, start=1):
-            use = _USE_LINE.match(line_text)
-            if use:
-                crate = use.group(1)
-                mapped = _USE_MAP.get(crate)
-                if mapped:
-                    algorithm, family, mode, curve = mapped
-                    yield from emit(
-                        i,
-                        algorithm,
-                        mode=mode,
-                        curve=curve,
-                        usage_family=family,
-                        note=f"crate '{crate}' in use declaration",
-                    )
-
-            for m in _OPENSSL_CIPHER.finditer(line_text):
-                base, bits, mode = m.group(1), int(m.group(2)), m.group(3).upper()
-                if base == "aes" and bits in (128, 192, 256):
-                    yield from emit(i, f"AES-{bits}", key_size=bits, mode=mode)
-                elif base == "aes":
-                    yield from emit(i, "AES", mode=mode)
-
-            for pattern, (algorithm, family, mode) in {**_OPENSSL_SIMPLE, **_RING}.items():
-                if pattern.search(line_text):
-                    yield from emit(i, algorithm, mode=mode, usage_family=family)
-
-            rsa = _OPENSSL_RSA_GENERATE.search(line_text)
-            if rsa:
-                key_size = int(rsa.group(1)) if rsa.group(1) else None
-                yield from emit(i, "RSA", key_size=key_size)
-
-            generated = _RSA_NEW.search(line_text)
-            if generated:
-                yield from emit(i, "RSA", key_size=int(generated.group(1)))
-
-            named = _PARAMETER_SET.search(line_text)
-            if named:
-                kem = named.group(1) == "MlKem"
-                yield from emit(
-                    i,
-                    "ML-KEM" if kem else "ML-DSA",
-                    usage_family=Family.KEY_EXCHANGE if kem else Family.SIGNATURE,
-                    note=f"parameter set {named.group(1)}{named.group(2)}",
-                )
-
-            for m in _RUSTLS_GROUP.finditer(line_text):
-                for parsed in parse(m.group(1)):
-                    hybrid = "MLKEM" in m.group(1)
-                    yield from emit(
-                        i,
-                        parsed.algorithm if hybrid else "ECDH",
-                        curve=parsed.curve,
-                        usage_family=Family.KEY_EXCHANGE,
-                    )
-
-            curve_match = _OPENSSL_EC_CURVE.search(line_text)
-            if curve_match:
-                yield from emit(i, "ECDSA", curve=curve_match.group(1))
+            for parsed in parse(raw):
+                out.add(src.line_of(m.start()), parsed)
