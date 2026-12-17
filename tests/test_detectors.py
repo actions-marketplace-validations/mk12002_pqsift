@@ -61,7 +61,7 @@ def test_javascript_fixture():
             ("AES-128", "ECB", Priority.P0),
             ("RSA", None, Priority.P0),
             ("AES-256", "GCM", Priority.NONE),
-            ("PBKDF2", None, Priority.P2),
+            ("PBKDF2", None, Priority.NONE),
             ("node-forge", None, Priority.NONE),
         ]
     )
@@ -79,7 +79,7 @@ def test_go_fixture():
         [
             ("MD5", None, Priority.P0),
             ("RSA", None, Priority.P0),
-            ("SHA-256", None, Priority.P3),
+            ("SHA-256", None, Priority.NONE),
             ("CHACHA20", None, Priority.NONE),
         ]
     )
@@ -200,7 +200,7 @@ def test_gate3_full_fixture_tree_has_no_false_negatives():
         ("crypto_usage.js", "AES-128", Priority.P0),
         ("crypto_usage.js", "RSA", Priority.P0),
         ("crypto_usage.js", "AES-256", Priority.NONE),
-        ("crypto_usage.js", "PBKDF2", Priority.P2),
+        ("crypto_usage.js", "PBKDF2", Priority.NONE),
         ("main.go", "MD5", Priority.P0),
         ("main.go", "RSA", Priority.P0),
         ("main.go", "CHACHA20", Priority.NONE),

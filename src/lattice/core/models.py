@@ -65,6 +65,8 @@ class ClassicalStatus(StrEnum):
     when the underlying cipher is sound. WEAK_USAGE marks risky-but-not-
     broken usage (e.g. unauthenticated CBC). UNKNOWN is for assets Lattice
     inventories without judging (e.g. a crypto library named in a manifest).
+    WEAK_PARAMETERS marks a sound algorithm at a size that is already below
+    today's 112-bit floor (RSA-1024, P-192).
     """
 
     SECURE = "secure"
@@ -72,6 +74,7 @@ class ClassicalStatus(StrEnum):
     BROKEN = "broken"
     BROKEN_USAGE = "broken-usage"
     WEAK_USAGE = "weak-usage"
+    WEAK_PARAMETERS = "weak-parameters"
     UNKNOWN = "unknown"
 
 
@@ -124,6 +127,15 @@ class CryptoAsset:
     #: kind of crypto material for on-disk artifacts ("private-key",
     #: "certificate", "keystore"); None for in-code algorithm usage
     material: str | None = None
+    #: standardized parameter set when the source names one ("ML-KEM-768")
+    parameter_set: str | None = None
+    #: digest the construction is built on (HMAC, PBKDF2, RSA signatures)
+    digest: str | None = None
+    #: False when the code itself declares the use non-security
+    #: (``hashlib.md5(..., usedforsecurity=False)``)
+    security_use: bool = True
+    #: certificate expiry (ISO date) when the asset is a parsed certificate
+    not_after: str | None = None
 
 
 @dataclass(frozen=True)
@@ -184,6 +196,8 @@ class CBOM:
     target: str
     findings: list[Finding] = field(default_factory=list)
     stats: ScanStats = field(default_factory=ScanStats)
+    #: key of the migration schedule reports quote (see core.deadlines.MANDATES)
+    mandate: str = "nist"
 
     def sorted_findings(self) -> list[Finding]:
         """Findings in the canonical deterministic order."""

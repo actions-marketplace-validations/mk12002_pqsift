@@ -62,7 +62,7 @@ def test_swift_fixture():
             ("MD5", None, Priority.P0),
             ("ECDH", None, Priority.P0),  # Curve25519.KeyAgreement -> HNDL
             ("ECDSA", None, Priority.P1),  # P256.Signing -> signature
-            ("AES", "GCM", Priority.P2),  # key size not determinable
+            ("AES", "GCM", Priority.NONE),  # key size not determinable
             ("CHACHA20", None, Priority.NONE),
         ]
     )

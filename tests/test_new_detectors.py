@@ -30,7 +30,7 @@ def test_rust_fixture():
             ("MD5", None, Priority.P0),
             ("AES-128", "ECB", Priority.P0),
             ("RSA", None, Priority.P0),
-            ("AES", "GCM", Priority.P2),  # crate use: key size honestly unknown
+            ("AES", "GCM", Priority.NONE),  # crate use: key size honestly unknown
             ("CHACHA20", None, Priority.NONE),
         ]
     )
@@ -48,8 +48,9 @@ def test_csharp_fixture():
             ("MD5", None, Priority.P0),
             ("AES", "ECB", Priority.P0),
             ("RSA", None, Priority.P0),
-            ("AES", "GCM", Priority.P2),
-            ("PBKDF2", None, Priority.P2),
+            ("AES", "GCM", Priority.NONE),
+            ("PBKDF2", None, Priority.NONE),
+            ("SHA-1", None, Priority.P2),  # the constructor's default PBKDF2 digest
         ]
     )
     assert _classified(CSharpDetector(), "csharp/CryptoExamples.cs") == expected

@@ -58,10 +58,11 @@ def main() -> int:
         cmd = [
             sys.executable, "-m", "lattice", "scan",
             str(root / "tests" / "fixtures" / "python"),
-            "--format", "all", "--out", tmp, "--fail-on", "P0",
+            "--format", "all", "--out", "lattice-report", "--fail-on", "P0",
         ]  # fmt: skip
-        proc = subprocess.run(cmd, capture_output=True, text=True)  # nosec B603
-    output_lines = proc.stdout.splitlines()
+        proc = subprocess.run(cmd, capture_output=True, text=True, cwd=tmp)  # nosec B603
+    # forward slashes on every platform; relative output keeps local paths out of the recording
+    output_lines = (proc.stdout + proc.stderr).replace("\\", "/").splitlines()
 
     header = {
         "version": 2,

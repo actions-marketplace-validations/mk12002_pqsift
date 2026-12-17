@@ -1,174 +1,107 @@
-# Lattice, Explained Simply
+# Lattice, explained simply
 
-*A plain-language walkthrough of the whole project — for a recruiter, a manager, a
-first-time contributor, or anyone who wants to understand what was built and why it
-matters, without reading the source. Ten minutes, no cryptography background needed.*
+*For a manager, a recruiter, a first-time contributor, or anyone curious. No cryptography needed.*
 
----
+## The problem
 
-## 1. The problem, in three sentences
+Most encryption on the internet relies on RSA or elliptic curves. A large enough quantum computer
+will break both. Nobody has one yet, but an attacker can **record encrypted traffic today and
+decrypt it later**. Data that must stay secret for ten years is already at risk.
 
-Most of the world's encryption (RSA, elliptic curves) will be breakable by a future
-quantum computer — and encrypted data **recorded today can simply be stored and decrypted
-then** ("harvest now, decrypt later"). The replacements are already standardized (NIST
-FIPS 203/204/205, August 2024), but you can't migrate cryptography you can't find, and it
-hides in code, config files, certificates, and dependencies across every language.
-**Lattice finds it, grades it, and tells you what to fix first.**
+Replacements exist. NIST published them in 2024, and dates are now attached: US federal high-value
+systems must use post-quantum **key establishment** by the end of 2030 and post-quantum
+**signatures** by the end of 2031. NIST plans to disallow the old algorithms altogether after 2035.
 
-## 2. What Lattice is
+The first obstacle is simple: nobody knows where all their cryptography is. It sits in code,
+certificates, server settings, deployment files and libraries. **Lattice finds it, ranks it, and
+says what to do first.**
 
-Lattice is an open-source command-line tool. You point it at a folder of code:
+## What it does
 
 ```bash
-pip install .          # zero dependencies, works offline
-lattice scan .
+lattice scan .     # what do I have, and how urgent is it?
+lattice plan .     # what do I change, in which order, by when?
 ```
 
-and it produces a **CBOM — a Cryptographic Bill of Materials**: a complete inventory of
-every cryptographic thing it found, in three formats at once:
+The scan produces a **CBOM**, a Cryptographic Bill of Materials: an ingredients list of the
+cryptography in a system.
 
-| Output | Who it's for |
+| File | For |
 |---|---|
-| `cbom.json` | machines — compliance tooling, CI pipelines (CycloneDX-style) |
-| `report.html` | humans — a single self-contained page with an executive summary, works offline, light & dark mode |
-| `findings.sarif` | GitHub — findings appear inline on pull requests |
-
-The HTML report — one self-contained file, readable by a CISO, in light or dark theme:
+| `report.html` | people: one page that works offline |
+| `cbom.json` | other tools and auditors, in the CycloneDX standard |
+| `findings.sarif` | GitHub code scanning |
+| `summary.md` | pull-request comments |
 
 ![Lattice HTML report](images/report-light.png)
 
-![How a scan works](images/lattice-architecture.svg)
+## How it ranks
 
-## 3. The core idea: not "is it safe?" but "what breaks first?"
+Lattice asks three questions about each finding.
 
-Every finding gets a **migration priority**, P0 (act now) to P3 (monitor), from two
-independent judgments plus one insight:
+1. **Is it broken already?** MD5, SHA-1, DES and 1024-bit RSA are. That is **P0**, act now.
+2. **Will a quantum computer break it, and can traffic be recorded today?** RSA encryption and
+   Diffie-Hellman: also **P0**.
+3. **Will a quantum computer break it, but recording does not help?** Signatures, such as ECDSA. A
+   signature cannot be forged backwards in time, so this is **P1**.
 
-- **Classical risk** — is it broken *today*? (MD5, SHA-1, DES, RC4, ECB mode → yes)
-- **Quantum risk** — will Shor's algorithm break it? (RSA, Diffie-Hellman, all elliptic
-  curves → yes) Will Grover's algorithm merely weaken it? (AES-128, SHA-256 → yes)
-- **The harvest-now-decrypt-later insight** — quantum-broken *key exchange* is worse
-  than quantum-broken *signatures*, because recorded traffic can be decrypted later but
-  a recorded signature mostly can't be retro-forged.
+Outdated but not broken algorithms are **P2**. A broken algorithm in a use the code itself marks as
+unrelated to security is **P3**. Everything else passes, including AES-128 and SHA-256, which NIST
+keeps.
 
 ![Priority decision flow](images/lattice-scoring-model.svg)
 
-So: MD5 → **P0** (broken today). RSA key exchange → **P0** (recordable traffic). ECDSA
-signature → **P1**. AES-128 → **P2**. SHA-256 → **P3**. AES-256-GCM, ChaCha20, ML-KEM →
-**compliant**. The whole model is specified as a ~30-row truth table that the test suite
-enforces — when someone disagrees with a judgment, the argument is about one row.
+## "Quantum keys": two different things
 
-A **readiness score (0–100)** summarizes the scan, and its formula is printed next to the
-number in every report — no black boxes.
+- **Post-quantum key establishment** means agreeing on a secret with mathematics that quantum
+  computers cannot break. It runs on ordinary computers. The standard is ML-KEM, often combined
+  with an older method as a *hybrid*. **This is what the 2030 requirement asks for.**
+- **Quantum key distribution (QKD)** sends keys using physics and needs special hardware. It does
+  not satisfy that requirement.
 
-## 4. What it can see (12 languages + config + dependencies)
+Lattice shows what share of your key establishment is already post-quantum, can fail a build that
+still uses the old kind (`--policy pqc-kex`), and lists QKD clients separately so that nobody
+mistakes one for the other.
 
-| Detector | How it works | Confidence |
-|---|---|---|
-| Python | real AST parsing — aliased imports can't hide; infers AES key sizes from context | high |
-| Go | import mapping — unused imports don't compile, so an import is near-proof | high |
-| Java/Kotlin/Scala | parses JCA strings like `"AES/ECB/PKCS5Padding"` into algorithm + mode | medium |
-| JavaScript/TS | node:crypto calls, WebCrypto params, cipher triples like `aes-128-ecb` | medium |
-| C/C++ | OpenSSL/mbedTLS/libsodium tokens (`EVP_aes_128_ecb`, `crypto_sign_...`) | medium |
-| Rust | RustCrypto crates, the `openssl` crate, `ring` constants | medium |
-| C#/.NET | `System.Security.Cryptography` types, `CipherMode` binding | medium |
-| Ruby | OpenSSL stdlib (`OpenSSL::Cipher`, `OpenSSL::PKey`) + bcrypt/argon2 gems | medium |
-| PHP | `openssl_*`, `hash()`/`password_hash()`, the Sodium extension | medium |
-| Swift | CryptoKit (`Insecure.MD5`, `P256.Signing`, `AES.GCM`) + CommonCrypto | medium |
-| Config & keys | PEM headers, X.509 certificates (a small hardened DER parser reads only the algorithm identifiers), SSH keys, nginx/Apache TLS directives | high |
-| Dependencies | crypto libraries named in requirements.txt, package.json, pom.xml, go.mod, Cargo.toml… | high (presence) |
+## Fitting into daily work
 
-Two honesty rules apply everywhere: **every finding traces to a real file and line**
-(nothing is guessed), and **every finding carries a confidence level** derived from *how*
-it was matched — an AST parse is not the same evidence as a regex hit, and the reports
-say so.
+- **New problems only.** On a pull request, Lattice compares with the base and complains only about
+  what was added. Old findings do not block anyone.
+- **Exceptions with a reason.** MD5 as a cache key may be fine. You write that down, with an
+  optional expiry date. The finding stays visible but stops failing builds.
+- **Progress over time.** `lattice trend` compares saved reports.
+- **AI assistants** can ask Lattice directly through MCP, read-only.
 
-## 5. The safety rule that matters most
+## Can you trust it?
 
-Lattice reads the most sensitive files in any company — private keys. It identifies them
-**by header only and never reads the body**. Snippets pass a redaction filter. And a test
-plants a fake key in the fixtures and asserts its bytes appear in **zero** output
-formats. No network code exists anywhere in the package. (Full statement:
-[THREAT_MODEL.md](THREAT_MODEL.md).)
+It is safe to run: it has no network code, never executes what it reads, and never opens private
+keys. It only notes where they are.
 
-## 6. Built for a migration's lifecycle, not just a one-off scan
+On a public benchmark with known answers it found **309 of 410** cases (75%) with **no false
+alarms** on the clean files, measured with our own script. So it misses things: home-made
+cryptography, compiled programs, and algorithms chosen while a program runs.
+[The details](ACCURACY_NOTES.md) include what to keep in mind about that number.
 
-- **CI gate** — `lattice scan . --fail-on P0` fails the build while critical findings exist.
-- **Accepted risks** — real codebases have exceptions (MD5 as a cache key). In
-  `lattice.toml` you *accept* a finding with a **mandatory reason** and optional expiry.
-  It leaves the gate and the score but **stays visible in every report** — an inventory
-  that hides things isn't an inventory.
-- **Drift detection** — because output is deterministic (same input → byte-identical
-  output), two CBOMs can be diffed: `lattice diff old.json new.json --fail-on-new P0`
-  blocks a pull request that *introduces* weak crypto without punishing pre-existing debt.
-  Drift can be emitted as text or JSON (`--format json --out drift.json`).
-- **Policy packs** — `--policy cnsa2|cnsa1|fips140` additionally checks findings against a
-  named compliance suite (compliance is a different question from security, so it's a
-  separate layer).
-- **Repo config** — a `lattice.toml` `[scan]` table holds default `exclude`, `languages`,
-  `fail_on`, and `max_file_bytes`, so CI jobs don't re-pass the same flags.
+One real example: `age`, a respected modern encryption tool, scores 61 out of 100. Nothing is wrong
+with it today. Most of its key exchange is simply from before the post-quantum standards, and that
+is the state of nearly all software.
 
-## 7. Does it actually work? (evidence, not claims)
+## Under the hood
 
-Tested against real public projects, with samples hand-verified
-([ACCURACY_NOTES.md](ACCURACY_NOTES.md)):
+About 9,600 lines of Python with no dependencies. Files pass through four steps: **walk** the
+folder, **detect** cryptography, **assess** each finding against a table of 65 algorithms, and
+**write** the reports. Adding a language means adding one file. More than 300 tests check the
+ranking rules, every language, identical output on every run, and that no private key ever leaks
+into a report.
 
-| Project | What Lattice found | Score |
-|---|---|---|
-| `age` (modern encryption tool) | exactly its published design: ChaCha20-Poly1305 + X25519 + scrypt | 62/100 |
-| `paramiko` (Python SSH) | ECDH/ECDSA/RSA key exchange, SHA-1 host hashing, MD5 fingerprints | 54/100 |
-| `node-jsonwebtoken` (JWT) | RSA ×11, ECDSA ×7 — every RS256/ES256 signature | 26/100 |
-| CPython's entire stdlib | 173 findings across ~5,800 files in 72 s, zero crashes | — |
+## Words
 
-The interesting one is `age`: one of the best-designed modern crypto tools scores 62,
-because its X25519 key exchange is exactly the harvest-now-decrypt-later shape. **Even
-excellent modern cryptography is pre-quantum cryptography** — that's the size of the
-industry's migration, and the reason this tool exists.
-
-Known limitations are documented, deliberately and in detail, in the
-[README's Limitations section](https://github.com/mk12002/Lattice#limitations-read-this-before-trusting-a-report) and [GAPS.md](GAPS.md)
-— static analysis can't see runtime-chosen algorithms, regex detectors have false
-positives, and an inventory is not a proof of correct usage.
-
-## 8. How it's built (for the engineers)
-
-- **~3,000 lines of Python 3.11+, zero runtime dependencies** (every dependency is a
-  supply-chain liability in a security tool), Apache-2.0.
-- **Architecture**: `rules/` (the knowledge base — 45+ algorithms with quantum/classical
-  status and PQC replacements) ← `core/` (models, scoring, walker, engine, diff, policy,
-  suppressions) ← `detectors/` and `emitters/`. Core never imports a detector or emitter.
-- **171 tests, ~90% coverage**: a scoring truth table, per-language known-answer fixtures
-  (false negatives never acceptable), byte-determinism tests for all three formats,
-  secret-leak guards, and fuzzing for the DER/config parsers. Ruff + mypy clean; CI
-  dogfoods the tool on its own fixtures and requires the P0 gate to trip.
-- **Process**: built spine-first (knowledge base + scoring before any detector), then one
-  language end-to-end, then fan-out — each phase behind a hard gate. The full plan is in
-  [LATTICE_EXECUTION_PLAN.md](LATTICE_EXECUTION_PLAN.md).
-
-## 9. Where this sits in the ecosystem
-
-The main prior art is PQCA/IBM's **CBOMkit** (SonarQube plugin, Java + Python). Lattice's
-lane: **zero infrastructure, 12 languages, prioritized output instead of a yes/no
-whitelist, and the CI lifecycle** (gate → accept → diff). Full honest comparison,
-including where the alternatives are stronger: [COMPARISON.md](COMPARISON.md).
-
-## 10. Try it in 60 seconds
-
-```bash
-git clone <repo> && cd lattice && pip install .
-lattice scan tests/fixtures --format all --out demo
-# open demo/report.html — you'll see P0s (they're planted fixtures)
-lattice rules list        # the entire knowledge base as a table
-```
-
-## Glossary
-
-| Term | Plain meaning |
+| Term | Meaning |
 |---|---|
-| **CBOM** | Cryptographic Bill of Materials — a complete list of the crypto in a system |
-| **PQC** | Post-quantum cryptography — algorithms that survive quantum computers |
-| **HNDL** | Harvest now, decrypt later — record ciphertext today, decrypt when quantum arrives |
-| **Shor / Grover** | The two quantum algorithms: Shor *breaks* RSA/ECC; Grover *halves* symmetric strength |
-| **ML-KEM / ML-DSA** | The NIST-standardized replacements (FIPS 203 / 204) |
-| **SARIF** | The standard findings format GitHub code scanning understands |
-| **Deterministic output** | Same input → byte-identical report, which makes reports diffable |
+| CBOM | list of the cryptography in a system |
+| Post-quantum | safe against quantum computers |
+| Key establishment | how two sides agree on a secret key |
+| Hybrid | old and new method together; safe if either one holds |
+| ML-KEM, ML-DSA | the new standards for keys (FIPS 203) and signatures (FIPS 204) |
+| Harvest now, decrypt later | record traffic today, read it once a quantum computer exists |
+| QKD | quantum key distribution, key delivery over special hardware |

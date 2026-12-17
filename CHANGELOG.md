@@ -1,5 +1,59 @@
 # Changelog
 
+## v0.5.0 — unreleased (accuracy, deadlines, migration plan, pull-request action)
+
+### Read first if you upgrade
+
+Scores and priorities change, so compare old and new CBOMs with care.
+
+- **AES-128, SHA-256 and PBKDF2 are no longer findings.** NIST keeps them. `--policy cnsa2` still
+  demands the larger sizes.
+- **RSA or DH below 2048 bits and curves below 224 bits are P0**, unsafe without any quantum
+  computer.
+- A broken hash inside HMAC or a KDF is P2, and P3 where the code says `usedforsecurity=False`.
+- RSA used only for signing in a file is P1, not P0.
+- `lattice diff` leaves out accepted findings. They used to trip the gate.
+- `--format all` also writes `summary.md`.
+- PEM headers around text that is not a real certificate are no longer reported.
+- In the CBOM, `metadata.tools` follows the CycloneDX 1.6 shape.
+
+### New
+
+- **Deadlines** on every finding from NIST IR 8547, plus `--mandate nist|us-federal` as a gate.
+- **`--policy pqc-kex`** and a *post-quantum key establishment* percentage, for the 2030
+  requirement.
+- **`lattice plan`**: ordered migration plan with locations, dates and example code.
+- **`lattice trend`**: progress across stored CBOMs.
+- **`lattice mcp`**: read-only MCP server for AI assistants.
+- **`--baseline`**: gate on new findings in a single command.
+- **GitHub Action** (`action.yml`) with pull-request comment, job summary and code scanning.
+- **Docker image**, built by the release workflow.
+- **Infrastructure scanning**: SSH, nginx, Apache, IPsec, Kubernetes, Terraform, CloudFormation,
+  Dockerfiles, CI files, shell commands, `java.security`.
+- **Keys and certificates**: key size, curve and expiry; DER files, signing requests, DH
+  parameters, SSH keys, certificates inside Kubernetes secrets.
+- **Lockfiles**, Gemfile, Composer and `.csproj`.
+- **Post-quantum algorithms and hybrids** in every language, and QKD clients (ETSI GS QKD 014).
+- Policies check key sizes, curves and parameter sets where the source names them.
+- SARIF carries stable fingerprints and severity scores. The CBOM validates against CycloneDX 1.6
+  and 1.7.
+
+### Fixed
+
+- The Python detector recursed endlessly on arithmetic other than `+`, so many ordinary files were
+  skipped.
+- Commented-out code was reported in the pattern-based languages.
+- Calls over several lines, and names held in constants, were missed.
+- Very long lines and long whitespace runs could take minutes.
+- The same usage could be reported by two detectors.
+- The published demo recording contained local folder names.
+
+### Accuracy
+
+On CBOM-Benchmark's scored set, 309 of 410 cases (75.4%), up from about 186 (45%), with no false
+alarms on its clean files, by our own scorer. See [accuracy notes](docs/ACCURACY_NOTES.md). CI now
+guards both numbers.
+
 ## v0.4.0 — 2026-08-01 (product packaging: src-layout, docs site, release pipeline)
 
 Turns the project into an installable, documented software product. No detector or

@@ -16,6 +16,7 @@ from pathlib import PurePath
 
 from lattice.core.models import Confidence, CryptoAsset, Family
 from lattice.detectors.base import Detector, LineIndex, make_snippet
+from lattice.detectors.source import Source
 from lattice.rules.algorithms import lookup
 
 #: OpenSSL::Digest::<NAME>  (MD5, SHA1, SHA256, ...)
@@ -57,6 +58,7 @@ class RubyDetector(Detector):
 
     def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
         lines = content.splitlines()
+        content = Source(content, "hash").code  # comments blanked, offsets kept
         index = LineIndex(content)
         seen: set[tuple[int, str, str | None]] = set()
 

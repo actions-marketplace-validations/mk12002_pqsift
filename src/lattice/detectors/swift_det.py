@@ -15,6 +15,7 @@ from pathlib import PurePath
 
 from lattice.core.models import Confidence, CryptoAsset, Family
 from lattice.detectors.base import Detector, LineIndex, make_snippet
+from lattice.detectors.source import Source
 
 #: pattern -> (algorithm, usage family, mode)
 _CRYPTOKIT: dict[re.Pattern[str], tuple[str, Family | None, str | None]] = {
@@ -35,6 +36,13 @@ _CRYPTOKIT: dict[re.Pattern[str], tuple[str, Family | None, str | None]] = {
     re.compile(r"\bP521\.KeyAgreement\b"): ("ECDH", Family.KEY_EXCHANGE, None),
     re.compile(r"\bCurve25519\.Signing\b"): ("EDDSA", Family.SIGNATURE, None),
     re.compile(r"\bCurve25519\.KeyAgreement\b"): ("ECDH", Family.KEY_EXCHANGE, None),
+}
+
+_CRYPTOKIT |= {
+    re.compile(r"\b(?:MLKEM768|MLKEM1024)\b"): ("ML-KEM", Family.KEY_EXCHANGE, None),
+    re.compile(r"\bXWingMLKEM768X25519\b"): ("X25519MLKEM768", Family.KEY_EXCHANGE, None),
+    re.compile(r"\b(?:MLDSA65|MLDSA87)\b"): ("ML-DSA", Family.SIGNATURE, None),
+    re.compile(r"\bHKDF<"): ("HKDF", Family.KDF, None),
 }
 
 #: legacy CommonCrypto tokens
@@ -67,6 +75,7 @@ class SwiftDetector(Detector):
 
     def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
         lines = content.splitlines()
+        content = Source(content, "c").code  # comments blanked, offsets kept
         index = LineIndex(content)
         seen: set[tuple[int, str, str | None]] = set()
 

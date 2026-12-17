@@ -1,173 +1,194 @@
-"""C#/.NET detector: System.Security.Cryptography and BouncyCastle.NET.
+"""C#/.NET detector: System.Security.Cryptography, JWT tokens and BouncyCastle.NET.
 
-Regex-based (MEDIUM confidence). .NET names algorithms in type names
-(``MD5.Create()``, ``new AesGcm(key)``, ``RSA.Create(2048)``), which regex
-reads reliably. Cipher mode is a property assignment (``aes.Mode =
-CipherMode.ECB``), so mode is attached file-level like the Go detector,
-with an honest note that the binding is per-file, not per-instance.
+.NET names algorithms in type names (``MD5.Create()``, ``new AesGcm(key)``,
+``RSA.Create(2048)``), so matching is on identifiers with comments and string
+contents removed. MEDIUM confidence. Cipher mode and AES key size are property
+assignments (``aes.Mode = CipherMode.ECB``), so they are attached per file,
+with a note saying so.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from pathlib import PurePath
 
-from lattice.core.models import Confidence, CryptoAsset, Family
-from lattice.detectors.base import Detector, make_snippet
+from lattice.core.models import CryptoAsset, Family
+from lattice.detectors.base import Detector, Reporter, rsa_usage
+from lattice.detectors.source import Source
+from lattice.rules.names import Parsed, canonical_curve, canonical_digest, parse
 
-#: type factories: Type.Create() / new TypeCryptoServiceProvider() / new TypeManaged()
-_FACTORY = re.compile(
-    r"\b(MD5|SHA1|SHA256|SHA384|SHA512|Aes|AesManaged|AesCryptoServiceProvider|"
-    r"TripleDES|DES|RC2|RSA|DSA|ECDsa|ECDiffieHellman)"
-    r"(?:CryptoServiceProvider|Managed|Cng)?\s*(?:\.\s*Create\s*\(|\()"
-)
-_NEW_TYPE = re.compile(
-    r"\bnew\s+(MD5CryptoServiceProvider|SHA1Managed|SHA1CryptoServiceProvider|"
-    r"SHA256Managed|SHA384Managed|SHA512Managed|AesManaged|AesCryptoServiceProvider|"
-    r"TripleDESCryptoServiceProvider|DESCryptoServiceProvider|RC2CryptoServiceProvider|"
-    r"RSACryptoServiceProvider|DSACryptoServiceProvider|AesGcm|AesCcm|ChaCha20Poly1305|"
-    r"HMACMD5|HMACSHA1|HMACSHA256|HMACSHA384|HMACSHA512|Rfc2898DeriveBytes)\s*\(",
-)
-_RSA_CREATE_SIZE = re.compile(r"\bRSA\.Create\s*\(\s*(\d+)\s*\)")
-_NEW_RSA_SIZE = re.compile(r"\bnew\s+RSACryptoServiceProvider\s*\(\s*(\d+)\s*\)")
-_CIPHER_MODE = re.compile(r"\bCipherMode\.(ECB|CBC|CFB|OFB|CTS)\b")
-_BOUNCY_IMPORT = re.compile(r"^\s*using\s+Org\.BouncyCastle\b", re.MULTILINE)
+_SIG, _KEX, _HASH, _MAC = Family.SIGNATURE, Family.KEY_EXCHANGE, Family.HASH, Family.MAC
 
-#: type-name prefix -> (canonical algorithm, usage family)
-_TYPE_MAP: dict[str, tuple[str, Family | None]] = {
-    "MD5": ("MD5", Family.HASH),
-    "SHA1": ("SHA-1", Family.HASH),
-    "SHA256": ("SHA-256", Family.HASH),
-    "SHA384": ("SHA-384", Family.HASH),
-    "SHA512": ("SHA-512", Family.HASH),
-    "Aes": ("AES", None),
-    "TripleDES": ("3DES", None),
-    "DES": ("DES", None),
-    "RC2": ("RC2", None),
-    "RSA": ("RSA", None),
-    "DSA": ("DSA", Family.SIGNATURE),
-    "ECDsa": ("ECDSA", Family.SIGNATURE),
-    "ECDiffieHellman": ("ECDH", Family.KEY_EXCHANGE),
-    "AesGcm": ("AES", None),
-    "AesCcm": ("AES", None),
-    "ChaCha20Poly1305": ("CHACHA20", None),
-    "HMACMD5": ("HMAC", Family.MAC),
-    "HMACSHA1": ("HMAC", Family.MAC),
-    "HMACSHA256": ("HMAC", Family.MAC),
-    "HMACSHA384": ("HMAC", Family.MAC),
-    "HMACSHA512": ("HMAC", Family.MAC),
-    "Rfc2898DeriveBytes": ("PBKDF2", Family.KDF),
+_TYPES: dict[str, Parsed] = {
+    "MD5": Parsed("MD5", _HASH),
+    "SHA1": Parsed("SHA-1", _HASH),
+    "SHA256": Parsed("SHA-256", _HASH),
+    "SHA384": Parsed("SHA-384", _HASH),
+    "SHA512": Parsed("SHA-512", _HASH),
+    "SHA3_256": Parsed("SHA-3", _HASH, parameter_set="SHA3-256"),
+    "SHA3_384": Parsed("SHA-3", _HASH, parameter_set="SHA3-384"),
+    "SHA3_512": Parsed("SHA-3", _HASH, parameter_set="SHA3-512"),
+    "Aes": Parsed("AES"),
+    "Rijndael": Parsed("AES"),
+    "TripleDES": Parsed("3DES"),
+    "DES": Parsed("DES"),
+    "RC2": Parsed("RC2"),
+    "RSA": Parsed("RSA"),
+    "DSA": Parsed("DSA", _SIG),
+    "ECDsa": Parsed("ECDSA", _SIG),
+    "ECDiffieHellman": Parsed("ECDH", _KEX),
+    "AesGcm": Parsed("AES", mode="GCM"),
+    "AesCcm": Parsed("AES", mode="CCM"),
+    "ChaCha20Poly1305": Parsed("CHACHA20", key_size=256),
+    "HMACMD5": Parsed("HMAC", _MAC, digest="MD5"),
+    "HMACSHA1": Parsed("HMAC", _MAC, digest="SHA-1"),
+    "HMACSHA256": Parsed("HMAC", _MAC, digest="SHA-256"),
+    "HMACSHA384": Parsed("HMAC", _MAC, digest="SHA-384"),
+    "HMACSHA512": Parsed("HMAC", _MAC, digest="SHA-512"),
+    "HKDF": Parsed("HKDF", Family.KDF),
+    "Rfc2898DeriveBytes": Parsed("PBKDF2", Family.KDF),
+    "MLKem": Parsed("ML-KEM", _KEX),
+    "MLDsa": Parsed("ML-DSA", _SIG),
+    "SlhDsa": Parsed("SLH-DSA", _SIG),
 }
+_NAMES = "|".join(sorted(_TYPES, key=len, reverse=True))
+_STATIC = re.compile(
+    rf"\b({_NAMES})(?:CryptoServiceProvider|Managed|Cng|OpenSsl)?\s*\.\s*"
+    r"(Create|HashData|HashDataAsync|TryHashData|Pbkdf2|GenerateKey|DeriveKey|Extract|Expand"
+    r"|ImportFromPem|ImportSubjectPublicKeyInfo)\s*\("
+)
+_NEW = re.compile(rf"\bnew\s+({_NAMES})(?:CryptoServiceProvider|Managed|Cng|OpenSsl)?\s*\(")
+_CIPHER_MODE = re.compile(r"\bCipherMode\.(ECB|CBC|CFB|OFB|CTS)\b")
+_KEY_SIZE = re.compile(r"\.\s*KeySize\s*=\s*([\w.]+)|\bKeySize\s*=\s*([\w.]+)")
+_NAMED_CURVE = re.compile(r"\bNamedCurves\s*\.\s*(\w+)")
+_HASH_NAME = re.compile(r"\bHashAlgorithmName\s*\.\s*(MD5|SHA1|SHA256|SHA384|SHA512|SHA3_\d+)\b")
+_PARAMETER_SET = re.compile(r"\b(?:MLKem|MLDsa|SlhDsa)Algorithm\s*\.\s*(\w+)")
+_FROM_NAME = re.compile(
+    r"\b(?:CryptoConfig|HashAlgorithm|SymmetricAlgorithm|AsymmetricAlgorithm|KeyedHashAlgorithm)"
+    r"\s*\.\s*(?:CreateFromName|Create)\s*\("
+)
+_TLS = re.compile(
+    r"\bSslProtocols\s*\.\s*(Ssl2|Ssl3|Tls13|Tls12|Tls11|Tls)\b|\bSecurityProtocolType\s*\.\s*(Ssl3|Tls13|Tls12|Tls11|Tls)\b"
+)
+_TLS_NAMES = {
+    "Ssl2": "SSLv2",
+    "Ssl3": "SSLv3",
+    "Tls": "TLSv1.0",
+    "Tls11": "TLSv1.1",
+    "Tls12": "TLSv1.2",
+    "Tls13": "TLSv1.3",
+}
+_JWT = re.compile(
+    r"\bSecurityAlgorithms\s*\.\s*(RsaSha(?:256|384|512)|RsaSsaPssSha(?:256|384|512)"
+    r"|EcdsaSha(?:256|384|512)|HmacSha(?:256|384|512))"
+)
+_BOUNCY = re.compile(r"^\s*using\s+Org\.BouncyCastle\b", re.MULTILINE)
 
-#: HMAC types whose digest is itself broken and worth co-reporting
-_WEAK_HMAC_DIGEST = {"HMACMD5": "MD5", "HMACSHA1": "SHA-1"}
-
-#: symmetric types that take the file-level CipherMode context
 _MODE_SENSITIVE = {"AES", "3DES", "DES", "RC2"}
-#: AEAD types where the mode is intrinsic, not from CipherMode
-_INTRINSIC_MODE = {"AesGcm": "GCM", "AesCcm": "CCM"}
+_HASH_STATEMENT_WINDOW = 240
 
 
 class CSharpDetector(Detector):
-    """Regex detector for C# sources using System.Security.Cryptography."""
+    """Detector for C# sources using System.Security.Cryptography."""
 
     name = "csharp"
+    learns_constants = True
 
     def applies_to(self, path: PurePath) -> bool:
         return path.suffix == ".cs"
 
     def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
-        lines = content.splitlines()
-        seen: set[tuple[int, str, str | None]] = set()
+        src = Source(content, shared=self.shared)
+        out = Reporter(path, src.raw_lines, self.name)
+        seen: set[int] = set()
+        for pattern in (_STATIC, _NEW):
+            for m in pattern.finditer(src.tokens):
+                if m.start() not in seen:
+                    seen.add(m.start())
+                    self._type(src, out, m)
+        self._named(src, out)
 
-        # file-level mode context (property assignment can't be bound per instance)
-        mode_match = _CIPHER_MODE.search(content)
-        file_mode = mode_match.group(1) if mode_match else None
-        mode_note = (
-            f"mode from CipherMode.{file_mode} reference in the same file" if file_mode else ""
+        bc = _BOUNCY.search(src.code)
+        if bc:
+            out.library(
+                src.line_of(bc.end() - 1),
+                "BouncyCastle.NET",
+                "crypto provider imported; specific algorithms appear as their own findings",
+            )
+        return out.assets
+
+    def _type(self, src: Source, out: Reporter, m: re.Match[str]) -> None:
+        parsed = _TYPES[m.group(1)]
+        args = src.arguments(m.end() - 1)
+        family, mode, curve = parsed.family, parsed.mode, parsed.curve
+        size, digest, parameter_set = parsed.key_size, parsed.digest, parsed.parameter_set
+        algorithm, notes = parsed.algorithm, []
+
+        if algorithm == "RSA":
+            size = src.integer(args[0], m.start()) if args else self._file_key_size(src)
+            family, note = rsa_usage(src.tokens)
+            notes.append(note)
+        elif algorithm in ("ECDSA", "ECDH"):
+            named = _NAMED_CURVE.search(" ".join(args))
+            curve = canonical_curve(named.group(1)) if named else None
+        elif algorithm in ("ML-KEM", "ML-DSA", "SLH-DSA"):
+            named = _PARAMETER_SET.search(" ".join(args))
+            for found in parse(named.group(1)) if named else []:
+                parameter_set = found.parameter_set
+        elif algorithm == "PBKDF2":
+            named = _HASH_NAME.search(" ".join(args))
+            # Without a hash argument the legacy constructor uses SHA-1.
+            digest = canonical_digest(named.group(1)) if named else None
+            if not named and not any("ash" in a for a in args):
+                digest = "SHA-1"
+                notes.append("no hash given: this constructor defaults to SHA-1")
+        if algorithm in _MODE_SENSITIVE and mode is None:
+            mode_match = _CIPHER_MODE.search(src.tokens)
+            if mode_match:
+                mode = mode_match.group(1)
+                notes.append(f"mode from CipherMode.{mode} reference in the same file")
+        if algorithm == "AES":
+            bits = self._file_key_size(src)
+            if bits in (128, 192, 256) and parsed.mode is None:
+                algorithm, size = f"AES-{bits}", bits
+                notes.append("key size from a KeySize assignment in the same file")
+        out.add(
+            src.line_of(m.start()),
+            Parsed(algorithm, family, size, curve, mode, parameter_set, digest),
+            note="; ".join(n for n in notes if n),
         )
 
-        def emit(
-            line: int,
-            type_name: str,
-            *,
-            key_size: int | None = None,
-        ) -> Iterator[CryptoAsset]:
-            mapped = _TYPE_MAP.get(type_name)
-            if not mapped:
-                return
-            algorithm, family = mapped
-            mode = None
-            note = ""
-            if type_name in _INTRINSIC_MODE:
-                mode = _INTRINSIC_MODE[type_name]
-            elif algorithm in _MODE_SENSITIVE and file_mode:
-                mode = file_mode
-                note = mode_note
-            key = (line, algorithm, mode)
-            if key in seen:
-                return
-            seen.add(key)
-            yield CryptoAsset(
-                algorithm=algorithm,
-                file_path=str(path),
-                line_number=line,
-                detector=self.name,
-                confidence=Confidence.MEDIUM,
-                snippet=make_snippet(lines, line),
-                key_size=key_size,
-                mode=mode,
-                usage_family=family,
-                note=note,
-            )
-            weak_digest = _WEAK_HMAC_DIGEST.get(type_name)
-            if weak_digest:
-                yield CryptoAsset(
-                    algorithm=weak_digest,
-                    file_path=str(path),
-                    line_number=line,
-                    detector=self.name,
-                    confidence=Confidence.MEDIUM,
-                    snippet=make_snippet(lines, line),
-                    usage_family=Family.HASH,
-                    note=f"digest inside {type_name}",
-                )
+    @staticmethod
+    def _file_key_size(src: Source) -> int | None:
+        sizes = {
+            src.integer(m.group(1) or m.group(2), m.start()) for m in _KEY_SIZE.finditer(src.tokens)
+        }
+        return sizes.pop() if len(sizes) == 1 else None
 
-        for i, line_text in enumerate(lines, start=1):
-            rsa_size: int | None = None
-            m = _RSA_CREATE_SIZE.search(line_text) or _NEW_RSA_SIZE.search(line_text)
-            if m:
-                rsa_size = int(m.group(1))
-
-            for match in _FACTORY.finditer(line_text):
-                type_name = match.group(1)
-                yield from emit(i, type_name, key_size=rsa_size if type_name == "RSA" else None)
-
-            for match in _NEW_TYPE.finditer(line_text):
-                full = match.group(1)
-                base = (
-                    full.removesuffix("CryptoServiceProvider")
-                    .removesuffix("Managed")
-                    .removesuffix("Cng")
-                )
-                type_name = full if full in _TYPE_MAP else base
-                yield from emit(
-                    i,
-                    type_name,
-                    key_size=rsa_size if type_name == "RSA" else None,
-                )
-
-        bc = _BOUNCY_IMPORT.search(content)
-        if bc:
-            line = content.count("\n", 0, bc.start()) + 1
-            yield CryptoAsset(
-                algorithm="BouncyCastle.NET",
-                file_path=str(path),
-                line_number=line,
-                detector=self.name,
-                confidence=Confidence.HIGH,
-                snippet=make_snippet(lines, line),
-                usage_family=Family.LIBRARY,
-                note="crypto provider imported; specific algorithms appear as their own findings",
+    def _named(self, src: Source, out: Reporter) -> None:
+        for m in _FROM_NAME.finditer(src.code):
+            args = src.arguments(m.end() - 1)
+            for name in src.strings(args[0], m.start()) if args else []:
+                for parsed in parse(name.rsplit(".", 1)[-1]):
+                    out.add(src.line_of(m.start()), parsed)
+        for m in _HASH_NAME.finditer(src.tokens):
+            # Only weak digests handed to a signature are findings of their own.
+            before = src.tokens[max(0, m.start() - _HASH_STATEMENT_WINDOW) : m.start()]
+            statement = re.split(r"[;{}]", before)[-1]
+            if re.search(r"Sign|Verify|CertificateRequest", statement):
+                for parsed in parse(m.group(1)):
+                    if parsed.algorithm in ("MD5", "SHA-1"):
+                        out.add(src.line_of(m.start()), parsed, note="digest of a signature")
+        for m in _TLS.finditer(src.tokens):
+            for parsed in parse(_TLS_NAMES[m.group(1) or m.group(2)]):
+                out.add(src.line_of(m.start()), parsed)
+        for m in _JWT.finditer(src.tokens):
+            name = m.group(1)
+            algorithm = {"R": "RSA", "E": "ECDSA", "H": "HMAC"}[name[0]]
+            out.add(
+                src.line_of(m.start()),
+                algorithm,
+                family=_MAC if algorithm == "HMAC" else _SIG,
+                digest=f"SHA-{name[-3:]}",
             )

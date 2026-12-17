@@ -7,7 +7,7 @@
 
   <rect width="980" height="620" fill="#1e1e2e"/>
   <text x="490" y="42" fill="#cdd6f4" font-size="24" font-weight="700" text-anchor="middle">Which crypto breaks first?</text>
-  <text x="490" y="66" fill="#7f849c" font-size="13" text-anchor="middle">Lattice's migration-priority model — the entire spec is a 30-row truth table in the test suite</text>
+  <text x="490" y="66" fill="#7f849c" font-size="13" text-anchor="middle">Lattice's migration-priority model — the entire spec is a truth table in the test suite</text>
 
   <!-- Finding -->
   <rect x="390" y="92" width="200" height="46" rx="10" fill="#313244" stroke="#89b4fa"/>
@@ -17,7 +17,7 @@
   <!-- Q1 broken today -->
   <rect x="310" y="168" width="360" height="52" rx="10" fill="#181825" stroke="#f38ba8"/>
   <text x="490" y="190" fill="#cdd6f4" font-size="13.5" font-weight="700" text-anchor="middle">Broken today, no quantum needed?</text>
-  <text x="490" y="208" fill="#7f849c" font-size="11" text-anchor="middle">MD5 · SHA-1 · DES · RC4 · any cipher in ECB mode</text>
+  <text x="490" y="208" fill="#7f849c" font-size="11" text-anchor="middle">MD5 · SHA-1 · DES · RC4 · RSA-1024 · ECB mode</text>
   <line x1="490" y1="138" x2="490" y2="164" stroke="#cdd6f4" stroke-width="2" marker-end="url(#arr)"/>
 
   <!-- P0 today -->
@@ -59,10 +59,10 @@
 
   <!-- Q4 weakened -->
   <rect x="310" y="424" width="360" height="56" rx="10" fill="#181825" stroke="#f9e2af"/>
-  <text x="490" y="445" fill="#cdd6f4" font-size="13.5" font-weight="700" text-anchor="middle">Deprecated or Grover-weakened?</text>
-  <text x="490" y="464" fill="#7f849c" font-size="11" text-anchor="middle">3DES · Blowfish · AES-128 · PBKDF2 · TLS 1.0/1.1 · SHA-256</text>
-  <line x1="490" y1="392" x2="490" y2="420" stroke="#cdd6f4" stroke-width="2" marker-end="url(#arr)"/>
-  <text x="500" y="412" fill="#7f849c" font-size="11">no</text>
+  <text x="490" y="445" fill="#cdd6f4" font-size="13.5" font-weight="700" text-anchor="middle">Deprecated or risky use?</text>
+  <text x="490" y="464" fill="#7f849c" font-size="11" text-anchor="middle">3DES · Blowfish · TLS 1.0/1.1 · CBC · HMAC-SHA1</text>
+  <polyline points="310,278 284,278 284,436 306,436" fill="none" stroke="#cdd6f4" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="290" y="356" fill="#7f849c" font-size="11">no</text>
 
   <!-- P2 / P3 -->
   <rect x="360" y="516" width="140" height="62" rx="10" fill="#f9e2af" fill-opacity="0.14" stroke="#f9e2af"/>
@@ -70,7 +70,7 @@
   <text x="430" y="560" fill="#cdd6f4" font-size="11" text-anchor="middle">plan migration</text>
   <rect x="520" y="516" width="140" height="62" rx="10" fill="#7d9fc9" fill-opacity="0.14" stroke="#7d9fc9"/>
   <text x="590" y="541" fill="#7d9fc9" font-size="15" font-weight="800" text-anchor="middle">P3</text>
-  <text x="590" y="560" fill="#cdd6f4" font-size="11" text-anchor="middle">monitor (hashes)</text>
+  <text x="590" y="560" fill="#cdd6f4" font-size="11" text-anchor="middle">declared non-security</text>
   <line x1="470" y1="482" x2="440" y2="512" stroke="#f9e2af" stroke-width="2" marker-end="url(#arr)"/>
   <line x1="510" y1="482" x2="550" y2="512" stroke="#7d9fc9" stroke-width="2" marker-end="url(#arr)"/>
   <text x="490" y="502" fill="#f9e2af" font-size="11" font-weight="700" text-anchor="middle">yes</text>
@@ -78,10 +78,10 @@
   <!-- Compliant -->
   <rect x="40" y="424" width="210" height="76" rx="10" fill="#a6e3a1" fill-opacity="0.14" stroke="#a6e3a1"/>
   <text x="145" y="450" fill="#a6e3a1" font-size="15" font-weight="800" text-anchor="middle">compliant</text>
-  <text x="145" y="470" fill="#cdd6f4" font-size="11" text-anchor="middle">AES-256-GCM · ChaCha20</text>
-  <text x="145" y="486" fill="#cdd6f4" font-size="11" text-anchor="middle">SHA-384 · ML-KEM · ML-DSA</text>
+  <text x="145" y="470" fill="#cdd6f4" font-size="11" text-anchor="middle">AES · ChaCha20 · SHA-2</text>
+  <text x="145" y="486" fill="#cdd6f4" font-size="11" text-anchor="middle">ML-KEM · ML-DSA</text>
   <line x1="310" y1="452" x2="256" y2="452" stroke="#a6e3a1" stroke-width="2" marker-end="url(#arr)"/>
   <text x="272" y="444" fill="#a6e3a1" font-size="11" font-weight="700">no</text>
 
-  <text x="490" y="606" fill="#7f849c" font-size="12" text-anchor="middle">precedence: broken-today &gt; harvest-now-decrypt-later &gt; quantum-broken signatures &gt; deprecated/weakened · every priority ships with its one-line justification</text>
+  <text x="490" y="606" fill="#7f849c" font-size="12" text-anchor="middle">precedence: broken-today &gt; harvest-now-decrypt-later &gt; quantum-broken signatures &gt; deprecated · every priority ships with its one-line justification</text>
 </svg>

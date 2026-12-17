@@ -13,10 +13,10 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
 from lattice import __version__
-from lattice.core.models import CBOM, CryptoAsset, Family, Finding
+from lattice.core.models import CBOM, ClassicalStatus, CryptoAsset, Family, Finding
 from lattice.core.severity import assess, unknown_assessment
 from lattice.core.walker import DEFAULT_MAX_FILE_BYTES, Walker
-from lattice.detectors.base import Detector
+from lattice.detectors.base import Detector, SharedConstants
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +38,25 @@ def make_finding(asset: CryptoAsset) -> Finding:
             or f"'{asset.algorithm}' is not in the knowledge base; inventoried without judgment"
         )
         return Finding(asset, unknown_assessment(asset, reason))
+    if info.classical_status == ClassicalStatus.UNKNOWN:
+        return Finding(asset, unknown_assessment(asset, info.notes))
     return Finding(asset, assess(asset, info))
+
+
+def _share_constants(walker: Walker, root: Path, detectors: list[Detector]) -> None:
+    """First pass: let each detector learn constants that other files refer to."""
+    for detector in detectors:
+        detector.shared = SharedConstants()
+    learners = [d for d in detectors if d.learns_constants]
+    if not learners or root == walker.root.parent:
+        return  # a single file has nothing to share
+    for path, content in walker.walk():
+        if content is None:
+            continue
+        rel = PurePosixPath(path.relative_to(root).as_posix())
+        for detector in learners:
+            if detector.applies_to(rel):
+                detector.shared.learn(content)
 
 
 def scan(
@@ -46,6 +64,7 @@ def scan(
     detectors: list[Detector],
     exclude: tuple[str, ...] = (),
     max_bytes: int = DEFAULT_MAX_FILE_BYTES,
+    include_build_output: bool = False,
 ) -> CBOM:
     """Scan ``target`` with ``detectors`` and return the assembled CBOM.
 
@@ -56,13 +75,24 @@ def scan(
     from lattice.core.suppress import apply_acceptances, load_acceptances
 
     target = target.resolve()
-    walker = Walker(target, exclude=exclude, max_bytes=max_bytes)
+
+    def new_walker() -> Walker:
+        return Walker(
+            target,
+            exclude=exclude,
+            max_bytes=max_bytes,
+            include_build_output=include_build_output,
+        )
+
+    walker = new_walker()
     findings: list[Finding] = []
     root = target if target.is_dir() else target.parent
+    _share_constants(new_walker(), root, detectors)
 
     for path, content in walker.walk():
         rel = PurePosixPath(path.relative_to(root).as_posix())
         walker.stats.files_scanned += 1
+        reported: set[tuple[int, str]] = set()  # another detector already has this one
         for detector in detectors:
             if not detector.applies_to(rel):
                 continue
@@ -77,7 +107,9 @@ def scan(
                 )
                 logger.warning("%s detector error on %s: %s", detector.name, rel, exc)
                 continue
-            findings.extend(make_finding(asset) for asset in assets)
+            fresh = [a for a in assets if (a.line_number, a.algorithm) not in reported]
+            reported.update((a.line_number, a.algorithm) for a in fresh)
+            findings.extend(make_finding(asset) for asset in fresh)
 
     acceptances, warnings = load_acceptances(root)
     walker.stats.warnings.extend(warnings)

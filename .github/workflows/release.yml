@@ -34,6 +34,24 @@ jobs:
           files: dist/*
           generate_release_notes: true
 
+  # Needs no setup: the workflow token can push to this repository's registry.
+  image:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and push the container image
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -t "$image:${GITHUB_REF_NAME#v}" -t "$image:latest" .
+          docker push --all-tags "$image"
+
   # Publishing to PyPI is opt-in: it only runs once the maintainer has (1) created
   # the project on PyPI and (2) configured a Trusted Publisher for this repo +
   # workflow, then created a "pypi" GitHub Environment. Until then this job is a

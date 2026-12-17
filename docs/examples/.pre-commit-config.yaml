@@ -7,7 +7,7 @@
 # (broken-today or harvest-now-decrypt-later) cryptography is present.
 repos:
   - repo: https://github.com/mk12002/Lattice
-    rev: v0.3.0            # pin to a released tag
+    rev: v0.5.0            # pin to a released tag
     hooks:
       - id: lattice-scan
         # To gate only on *newly introduced* debt instead of all P0s, run the

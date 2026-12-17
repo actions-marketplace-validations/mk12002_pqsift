@@ -2,9 +2,9 @@
 
 This table encodes Lattice's entire cryptographic judgment. Every entry is a
 well-established cryptographic fact (e.g. Shor's algorithm breaks RSA/ECC;
-MD5 and SHA-1 are collision-broken; Grover's algorithm halves the effective
-strength of symmetric keys). Standards are referenced by name only (NIST
-FIPS 203/204/205); no CVE numbers, CVSS scores, or statistics appear here
+MD5 and SHA-1 are collision-broken). Symmetric judgments follow NIST's
+post-quantum guidance: AES-128 and SHA-256 are not being retired. Standards are
+referenced by name only (NIST FIPS 203/204/205); no CVE numbers, CVSS scores, or statistics appear here
 because none can be grounded from static rules.
 
 Consistency invariant (tested): an entry that is quantum-SAFE *and*
@@ -159,7 +159,216 @@ ALGORITHMS: dict[str, AlgorithmInfo] = dict(
             "still in progress, noted as such.",
         ),
         # ------------------------------------------------------------------
-        # Symmetric ciphers: Grover halves effective key strength.
+        # Hybrid key establishment: classical + post-quantum, safe if either holds.
+        # ------------------------------------------------------------------
+        _e(
+            "X25519MLKEM768",
+            _F.KEY_EXCHANGE,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "Hybrid X25519 + ML-KEM-768 key establishment, the common TLS 1.3 post-quantum group.",
+        ),
+        _e(
+            "SecP256r1MLKEM768",
+            _F.KEY_EXCHANGE,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "Hybrid P-256 + ML-KEM-768 key establishment.",
+        ),
+        _e(
+            "SecP384r1MLKEM1024",
+            _F.KEY_EXCHANGE,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "Hybrid P-384 + ML-KEM-1024 key establishment; its ML-KEM half is the CNSA 2.0 parameter set.",
+        ),
+        _e(
+            "sntrup761x25519",
+            _F.KEY_EXCHANGE,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "Hybrid Streamlined NTRU Prime + X25519 used by OpenSSH. Quantum-resistant but not a NIST standard.",
+        ),
+        _e(
+            "LMS",
+            _F.SIGNATURE,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "Stateful hash-based signature (NIST SP 800-208), used for firmware signing. Reusing state breaks it.",
+        ),
+        _e(
+            "XMSS",
+            _F.SIGNATURE,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "Stateful hash-based signature (NIST SP 800-208), used for firmware signing. Reusing state breaks it.",
+        ),
+        _e(
+            "QKD",
+            _F.KEY_EXCHANGE,
+            _Q.NA,
+            _C.UNKNOWN,
+            None,
+            "Quantum key distribution interface. It delivers keys over dedicated hardware and is "
+            "not a NIST-approved post-quantum KEM, so it does not by itself meet a post-quantum "
+            "key-establishment requirement; pair it with ML-KEM.",
+        ),
+        _e(
+            "HQC",
+            _F.KEY_EXCHANGE,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "Code-based KEM selected by NIST as a backup to ML-KEM; standardization in progress.",
+        ),
+        _e(
+            "FRODOKEM",
+            _F.KEY_EXCHANGE,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "Conservative unstructured-lattice KEM; not a NIST standard.",
+        ),
+        _e(
+            "CLASSIC-MCELIECE",
+            _F.KEY_EXCHANGE,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "Code-based KEM with very large public keys; not a NIST standard.",
+        ),
+        # ------------------------------------------------------------------
+        # Regional and legacy primitives.
+        # ------------------------------------------------------------------
+        _e(
+            "CAMELLIA",
+            _F.SYMMETRIC_CIPHER,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "128-bit block cipher with a security margin comparable to AES.",
+        ),
+        _e(
+            "ARIA",
+            _F.SYMMETRIC_CIPHER,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "Korean standard 128-bit block cipher.",
+        ),
+        _e(
+            "SM4",
+            _F.SYMMETRIC_CIPHER,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "Chinese standard 128-bit block cipher.",
+        ),
+        _e(
+            "SM3",
+            _F.HASH,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "Chinese standard 256-bit hash.",
+        ),
+        _e(
+            "SM2",
+            _F.SIGNATURE,
+            _Q.BROKEN,
+            _C.SECURE,
+            "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)",
+            "Elliptic-curve scheme; elliptic-curve discrete log is broken by Shor's algorithm.",
+        ),
+        _e(
+            "IDEA",
+            _F.SYMMETRIC_CIPHER,
+            _Q.WEAKENED,
+            _C.DEPRECATED,
+            "AES-256",
+            "Legacy 64-bit block cipher.",
+        ),
+        _e(
+            "CAST5",
+            _F.SYMMETRIC_CIPHER,
+            _Q.WEAKENED,
+            _C.DEPRECATED,
+            "AES-256",
+            "Legacy 64-bit block cipher.",
+        ),
+        _e(
+            "SEED",
+            _F.SYMMETRIC_CIPHER,
+            _Q.WEAKENED,
+            _C.DEPRECATED,
+            "AES-256",
+            "Legacy Korean block cipher, superseded by ARIA and AES.",
+        ),
+        _e(
+            "MD2",
+            _F.HASH,
+            _Q.NA,
+            _C.BROKEN,
+            "SHA-256 or stronger",
+            "Obsolete and broken.",
+        ),
+        _e(
+            "MD4",
+            _F.HASH,
+            _Q.NA,
+            _C.BROKEN,
+            "SHA-256 or stronger",
+            "Collisions are trivial to compute.",
+        ),
+        _e(
+            "RIPEMD-160",
+            _F.HASH,
+            _Q.NA,
+            _C.DEPRECATED,
+            "SHA-256 or stronger",
+            "160-bit output gives only 80-bit collision resistance.",
+        ),
+        _e(
+            "SHA-224",
+            _F.HASH,
+            _Q.SAFE,
+            _C.DEPRECATED,
+            "SHA-256 or stronger",
+            "112-bit collision strength; NIST is retiring 112-bit symmetric strengths in 2030.",
+        ),
+        _e(
+            "HKDF",
+            _F.KDF,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "HMAC-based key derivation; sound with SHA-256 or stronger.",
+        ),
+        _e(
+            "CMAC",
+            _F.MAC,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "Block-cipher MAC; sound with AES.",
+        ),
+        _e(
+            "POLY1305",
+            _F.MAC,
+            _Q.SAFE,
+            _C.SECURE,
+            None,
+            "One-time authenticator, normally paired with ChaCha20.",
+        ),
+        # ------------------------------------------------------------------
+        # Symmetric ciphers. Grover's algorithm is not a practical threat to AES;
+        # the weak entries here are weak for classical reasons.
         # ------------------------------------------------------------------
         _e(
             "AES-256",
@@ -173,29 +382,26 @@ ALGORITHMS: dict[str, AlgorithmInfo] = dict(
         _e(
             "AES-192",
             _F.SYMMETRIC_CIPHER,
-            _Q.WEAKENED,
+            _Q.SAFE,
             _C.SECURE,
-            "AES-256",
-            "Grover's algorithm reduces effective strength to ~96 bits; move to "
-            "256-bit keys for long-lived data.",
+            None,
+            "NIST security category 3. No practical quantum attack; Grover's algorithm parallelizes too poorly to threaten it. CNSA 2.0 still requires AES-256.",
         ),
         _e(
             "AES-128",
             _F.SYMMETRIC_CIPHER,
-            _Q.WEAKENED,
+            _Q.SAFE,
             _C.SECURE,
-            "AES-256",
-            "Grover's algorithm reduces effective strength to ~64 bits in theory; "
-            "move to 256-bit keys for long-lived data.",
+            None,
+            "NIST security category 1. NIST does not plan to retire AES-128 over quantum risk: Grover's algorithm parallelizes poorly. CNSA 2.0 still requires AES-256 (see --policy cnsa2).",
         ),
         _e(
             "AES",
             _F.SYMMETRIC_CIPHER,
-            _Q.WEAKENED,
+            _Q.SAFE,
             _C.SECURE,
-            "AES-256",
-            "AES with key size not determined from the call site; treated "
-            "conservatively as <256-bit until the key size is confirmed.",
+            None,
+            "AES with key size not determined from the call site. Every AES key size is acceptable under NIST's post-quantum guidance; CNSA 2.0 requires 256 bits.",
         ),
         _e(
             "CHACHA20",
@@ -273,11 +479,10 @@ ALGORITHMS: dict[str, AlgorithmInfo] = dict(
         _e(
             "SHA-256",
             _F.HASH,
-            _Q.WEAKENED,
+            _Q.SAFE,
             _C.SECURE,
-            "SHA-384, SHA-512, or SHA-3 for new long-lived designs",
-            "Secure today; Grover's algorithm halves the preimage margin, so larger "
-            "output sizes are preferred for long-term post-quantum designs.",
+            None,
+            "Not expected to be retired in the post-quantum transition (NIST IR 8547). CNSA 2.0 requires SHA-384 or SHA-512 (see --policy cnsa2).",
         ),
         _e(
             "SHA-384",
@@ -405,12 +610,10 @@ ALGORITHMS: dict[str, AlgorithmInfo] = dict(
         _e(
             "PBKDF2",
             _F.KDF,
-            _Q.WEAKENED,
+            _Q.SAFE,
             _C.SECURE,
-            "Higher iteration counts, or migrate to Argon2id",
-            "Not memory-hard, so GPU/ASIC attackers scale well against it; secure "
-            "only with high iteration counts. Grover further halves the brute-force "
-            "margin for short passwords.",
+            None,
+            "NIST-approved (SP 800-132). Not memory-hard, so it needs a high iteration count; prefer Argon2id for new password storage.",
         ),
         _e(
             "HMAC",
@@ -445,6 +648,8 @@ SYNONYMS: dict[str, str] = {
     "ecdhe": "ECDH",
     "x25519": "ECDH",
     "x448": "ECDH",
+    "edh": "DH",
+    "diffie-hellman-group-exchange": "DH",
     "curve25519": "ECDH",
     "ecmqv": "ECDH",
     # ECDSA and named curves (a curve name in a keygen/sign context implies ECC)
@@ -516,6 +721,22 @@ SYNONYMS: dict[str, str] = {
     "arc4": "RC4",
     "arcfour": "RC4",
     "rc4-40": "RC4",
+    # Regional / legacy
+    "camellia128": "CAMELLIA",
+    "camellia192": "CAMELLIA",
+    "camellia256": "CAMELLIA",
+    "cast": "CAST5",
+    "cast-128": "CAST5",
+    "ripemd": "RIPEMD-160",
+    "ripemd160": "RIPEMD-160",
+    "rmd160": "RIPEMD-160",
+    "sha224": "SHA-224",
+    "sha2-224": "SHA-224",
+    "hss": "LMS",
+    "lms-hss": "LMS",
+    "xmssmt": "XMSS",
+    "frodo": "FRODOKEM",
+    "mceliece": "CLASSIC-MCELIECE",
     # Blowfish
     "bf": "BLOWFISH",
     # Hashes
@@ -546,6 +767,18 @@ SYNONYMS: dict[str, str] = {
     "ssl3": "SSL-3.0",
     "sslv3.0": "SSL-3.0",
     "tlsv1": "TLS-1.0",
+    "tlsv10": "TLS-1.0",
+    "tlsv1-0": "TLS-1.0",
+    "tls1-0": "TLS-1.0",
+    "tlsv11": "TLS-1.1",
+    "tlsv1-1": "TLS-1.1",
+    "tls1-1": "TLS-1.1",
+    "tlsv12": "TLS-1.2",
+    "tlsv1-2": "TLS-1.2",
+    "tls1-2": "TLS-1.2",
+    "tlsv13": "TLS-1.3",
+    "tlsv1-3": "TLS-1.3",
+    "tls1-3": "TLS-1.3",
     "tlsv1.0": "TLS-1.0",
     "tls1.0": "TLS-1.0",
     "tls10": "TLS-1.0",
@@ -573,6 +806,49 @@ def _normalize(name: str) -> str:
     return name.strip().lower().replace("_", "-").replace(" ", "-")
 
 
+_BY_NORMALIZED: dict[str, AlgorithmInfo] = {
+    _normalize(canonical): info for canonical, info in ALGORITHMS.items()
+}
+
+
+def suite_info(name: str) -> AlgorithmInfo | None:
+    """Assess an IANA TLS cipher-suite name from its components.
+
+    Suites are composites, so they are judged by their weakest part rather
+    than listed one by one. TLS 1.3 suites name no key exchange (the group
+    is negotiated separately), so they carry no quantum verdict.
+    """
+    upper = name.upper().replace("-", "_")
+    if not upper.startswith("TLS_"):
+        return None
+    if "_WITH_" not in upper:
+        if not upper.startswith(("TLS_AES_", "TLS_CHACHA20_")):
+            return None
+        return AlgorithmInfo(
+            upper,
+            Family.PROTOCOL,
+            QuantumStatus.NA,
+            ClassicalStatus.SECURE,
+            None,
+            "TLS 1.3 suite; quantum exposure depends on the negotiated group.",
+        )
+    exchange, cipher = upper[4:].split("_WITH_", 1)
+    target = "TLS 1.3 with the X25519MLKEM768 group"
+    classical, why = ClassicalStatus.SECURE, "Forward-secret AEAD suite."
+    if any(t in cipher for t in ("NULL", "RC4", "RC2", "DES40", "DES_CBC", "MD5")) or any(
+        t in exchange for t in ("ANON", "EXPORT", "NULL")
+    ):
+        classical, why = ClassicalStatus.BROKEN, "Uses a broken cipher, hash or key exchange."
+    elif "3DES" in cipher or "IDEA" in cipher or "SEED" in cipher:
+        classical, why = ClassicalStatus.DEPRECATED, "Uses a deprecated 64-bit-era cipher."
+    elif exchange in ("RSA", "PSK"):
+        classical, why = ClassicalStatus.DEPRECATED, "Static key exchange: no forward secrecy."
+    elif "_CBC_" in cipher:
+        classical, why = ClassicalStatus.DEPRECATED, "CBC suite, prone to padding oracles."
+    quantum = QuantumStatus.NA if exchange == "PSK" else QuantumStatus.BROKEN
+    return AlgorithmInfo(upper, Family.PROTOCOL, quantum, classical, target, why)
+
+
 def lookup(name: str) -> AlgorithmInfo | None:
     """Resolve a raw algorithm name (canonical or synonym) to its knowledge-base entry.
 
@@ -585,11 +861,7 @@ def lookup(name: str) -> AlgorithmInfo | None:
     canonical = SYNONYMS.get(norm)
     if canonical is not None:
         return ALGORITHMS[canonical]
-    # canonical names themselves normalize to their lowercase form
-    for canon, info in ALGORITHMS.items():
-        if _normalize(canon) == norm:
-            return info
-    return None
+    return _BY_NORMALIZED.get(norm) or suite_info(name)
 
 
 def all_canonical_names() -> list[str]:

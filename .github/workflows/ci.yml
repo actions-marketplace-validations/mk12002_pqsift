@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python: ["3.11", "3.12"]
+        python: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -41,6 +41,37 @@ jobs:
           test -s /tmp/lattice-report/findings.sarif
       - name: Dogfood - clean fixture passes the gate
         run: lattice scan tests/fixtures/python/safe_crypto.py --format cbom --out /tmp/clean --fail-on P0 --quiet
+
+  # Recall on a public corpus of known answers; only its data is read, none of
+  # its code is run. Pinned so the number cannot move under us.
+  accuracy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Fetch the pinned benchmark
+        run: |
+          git init -q /tmp/bench
+          git -C /tmp/bench fetch -q --depth=1 https://github.com/Quantum-Core-Institute-Inc/CBOM-Benchmark c69a7a07316e0df86bfb987036eb20bc53f8450d
+          git -C /tmp/bench checkout -q FETCH_HEAD
+      - name: Require recall not to drop and false alarms to stay at zero
+        shell: bash # sets pipefail, so tee cannot hide a failure
+        run: |
+          python benchmarks/score_cbom_benchmark.py /tmp/bench \
+            --min-recall 75 --max-false-alarms 0 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The published action, exactly as a user would call it.
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          path: tests/fixtures/python/safe_crypto.py
+          fail-on: P0
 
   security:
     runs-on: ubuntu-latest

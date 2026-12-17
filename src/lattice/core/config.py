@@ -27,7 +27,22 @@ from pathlib import Path
 from lattice.core.suppress import ACCEPT_FILENAME
 
 _VALID_LANGUAGES = frozenset(
-    {"py", "java", "js", "go", "c", "rust", "csharp", "ruby", "php", "swift", "config", "deps"}
+    {
+        "py",
+        "java",
+        "js",
+        "go",
+        "c",
+        "rust",
+        "csharp",
+        "ruby",
+        "php",
+        "swift",
+        "config",
+        "infra",
+        "deps",
+        "qkd",
+    }
 )
 _VALID_FAIL_ON = frozenset({"P0", "P1", "P2", "P3"})
 

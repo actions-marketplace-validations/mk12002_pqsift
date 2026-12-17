@@ -3,13 +3,18 @@
 Rule ids are ``LATTICE-<ALGORITHM>``; every result carries a physical
 location (file + start line). Priorities map onto SARIF levels:
 P0/P1 -> error, P2 -> warning, P3 -> note, compliant/informational -> none.
+Each rule carries ``security-severity`` so GitHub can rank it, and each result
+a fingerprint that survives code moving up or down a file.
 SARIF output contains no timestamp at all, so it is fully deterministic.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+from collections import Counter
 
+from lattice.core.deadlines import MANDATES, Mandate, due_text
 from lattice.core.models import CBOM, Finding, Priority
 from lattice.rules.algorithms import lookup
 
@@ -21,6 +26,16 @@ _LEVELS: dict[Priority, str] = {
     Priority.P2: "warning",
     Priority.P3: "note",
     Priority.NONE: "none",
+}
+
+
+#: GitHub code scanning reads this as a CVSS-like band; it is Lattice's own
+#: priority on that scale, not a CVSS score.
+_SECURITY_SEVERITY: dict[Priority, str] = {
+    Priority.P0: "9.0",
+    Priority.P1: "7.0",
+    Priority.P2: "5.0",
+    Priority.P3: "3.0",
 }
 
 
@@ -42,6 +57,10 @@ def _rule(finding: Finding) -> dict:
         "fullDescription": {"text": description},
         "defaultConfiguration": {"level": _LEVELS[finding.assessment.priority]},
     }
+    severity = _SECURITY_SEVERITY.get(finding.assessment.priority)
+    rule["properties"] = {"tags": ["security", "cryptography", "post-quantum"]}
+    if severity:
+        rule["properties"]["security-severity"] = severity
     if finding.assessment.pqc_replacement:
         rule["help"] = {"text": f"Migration target: {finding.assessment.pqc_replacement}"}
     return rule
@@ -55,9 +74,17 @@ def _message(finding: Finding) -> str:
     return " ".join(parts)
 
 
-def _result(finding: Finding) -> dict:
+def _fingerprint(finding: Finding, seen: Counter[str]) -> str:
+    """Stable identity of a finding: rule, file and code, but not the line number."""
     asset = finding.asset
-    result = {
+    identity = "\n".join((_rule_id(finding), asset.file_path, asset.snippet))
+    seen[identity] += 1
+    return hashlib.sha256(f"{identity}\n{seen[identity]}".encode()).hexdigest()[:32]
+
+
+def _result(finding: Finding, mandate: Mandate, seen: Counter[str]) -> dict:
+    asset = finding.asset
+    result: dict = {
         "ruleId": _rule_id(finding),
         "level": _LEVELS[finding.assessment.priority],
         "message": {"text": _message(finding)},
@@ -69,6 +96,7 @@ def _result(finding: Finding) -> dict:
                 }
             }
         ],
+        "partialFingerprints": {"latticeFinding/v1": _fingerprint(finding, seen)},
         "properties": {
             "priority": finding.assessment.priority.value,
             "quantumStatus": finding.assessment.quantum_status.value,
@@ -78,6 +106,9 @@ def _result(finding: Finding) -> dict:
             "detector": asset.detector,
         },
     }
+    due = due_text(finding, mandate)
+    if due:
+        result["properties"]["deadline"] = due
     if finding.accepted_reason is not None:
         # SARIF-standard suppression: code-scanning UIs hide these by default
         result["suppressions"] = [{"kind": "external", "justification": finding.accepted_reason}]
@@ -90,6 +121,7 @@ def emit(cbom: CBOM) -> str:
     rules: dict[str, dict] = {}
     for finding in findings:
         rules.setdefault(_rule_id(finding), _rule(finding))
+    mandate, seen = MANDATES[cbom.mandate], Counter[str]()
     document = {
         "$schema": _SCHEMA,
         "version": "2.1.0",
@@ -103,7 +135,7 @@ def emit(cbom: CBOM) -> str:
                         "rules": [rules[k] for k in sorted(rules)],
                     }
                 },
-                "results": [_result(f) for f in findings],
+                "results": [_result(f, mandate, seen) for f in findings],
             }
         ],
     }

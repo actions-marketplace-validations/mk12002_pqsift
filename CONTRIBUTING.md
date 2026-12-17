@@ -24,7 +24,7 @@ mypy src/lattice
    from pathlib import PurePath
 
    from lattice.core.models import Confidence, CryptoAsset
-   from lattice.detectors.base import Detector, make_snippet
+   from lattice.detectors.base import Detector, Reporter
 
    class RubyDetector(Detector):
        name = "ruby"
@@ -33,18 +33,21 @@ mypy src/lattice
            return path.suffix == ".rb"
 
        def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
-           ...  # yield CryptoAsset for every concrete match
+           out = Reporter(path, content.splitlines(), self.name)
+           ...  # out.add(line, "AES-256", mode="GCM") for every concrete match
+           return out.assets
    ```
 
    Contract (enforced by review):
    - Yield an asset **only** for a concretely matched pattern at a real line. No "this file
      probably uses crypto" findings.
-   - Resolve raw names through `lattice.rules.algorithms.lookup()`; pass the canonical name
-     into the asset. Unknown names: don't guess — skip, or inventory with an honest note.
+   - Resolve raw names through `lattice.rules.names.parse()`, which also returns size, mode and
+     curve; pass the canonical name into the asset. Blank out comments first with
+     `lattice.detectors.source`. Unknown names: don't guess — skip, or inventory with an honest note.
    - Set `confidence` honestly: parsed/AST match → `HIGH`; regex on a string literal →
      `MEDIUM`; bare token scan → `LOW`.
    - Never raise on malformed input — degrade (see `regex_fallback_scan`) or yield nothing.
-   - Use `make_snippet()` for snippets; it truncates and redacts potential secret material.
+   - `Reporter` builds snippets with `make_snippet()`; it truncates and redacts potential secret material.
      Never put file contents into `note`.
    - Set `usage_family` when the call site pins usage (a `Signature.getInstance` RSA is
      signature usage, which changes its HNDL scoring). Leave it `None` to use the
@@ -74,6 +77,23 @@ mypy src/lattice
    spot-check in `tests/test_algorithms.py` if the synonyms are non-obvious.
 4. Consistency rules (already tested): quantum-safe + classically-secure entries must have no
    `pqc_replacement`; anything broken/deprecated/quantum-broken must name its replacement.
+
+## Checking accuracy
+
+For detector changes, run the labelled benchmark before and after:
+
+```bash
+git clone https://github.com/Quantum-Core-Institute-Inc/CBOM-Benchmark ../CBOM-Benchmark
+python benchmarks/score_cbom_benchmark.py ../CBOM-Benchmark --misses
+```
+
+`--misses` lists calibration cases only. Please do not tune against the scored set: its value is
+that we have not looked. CI fails if recall drops below 75% or a false alarm appears.
+
+## Deadlines and other facts with a date
+
+Dates live in `src/lattice/core/deadlines.py`. Change one only after reading the primary source,
+and name that source in the docstring. News articles are not enough.
 
 ## Adding a fixture edge case
 

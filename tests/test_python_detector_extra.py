@@ -51,7 +51,7 @@ def test_pyca_cipher_keyword_args_and_curve():
     )
     by_algorithm = {a.algorithm: a for a in _detect(source)}
     assert by_algorithm["3DES"].mode == "CBC"
-    assert by_algorithm["ECDSA"].curve == "SECP384R1"
+    assert by_algorithm["ECDSA"].curve == "P-384"
 
 
 def test_ed25519_x25519_dh_and_kdfs():

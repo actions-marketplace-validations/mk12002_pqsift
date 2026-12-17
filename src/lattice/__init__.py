@@ -8,7 +8,7 @@ NIST post-quantum standards (FIPS 203/204/205).
 
 import logging
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 # Library best practice: attach a NullHandler so importing Lattice as a library
 # never emits log output unless the caller configures logging (the CLI does this

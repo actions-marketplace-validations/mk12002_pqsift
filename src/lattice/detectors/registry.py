@@ -12,10 +12,12 @@ from lattice.detectors.config_det import ConfigDetector
 from lattice.detectors.csharp_det import CSharpDetector
 from lattice.detectors.dependency_det import DependencyDetector
 from lattice.detectors.go_det import GoDetector
+from lattice.detectors.infra_det import InfraDetector
 from lattice.detectors.java_det import JavaDetector
 from lattice.detectors.javascript_det import JavaScriptDetector
 from lattice.detectors.php_det import PHPDetector
 from lattice.detectors.python_det import PythonDetector
+from lattice.detectors.qkd_det import QkdDetector
 from lattice.detectors.ruby_det import RubyDetector
 from lattice.detectors.rust_det import RustDetector
 from lattice.detectors.swift_det import SwiftDetector
@@ -33,7 +35,9 @@ LANGUAGE_MAP: dict[str, type[Detector]] = {
     "php": PHPDetector,
     "swift": SwiftDetector,
     "config": ConfigDetector,
+    "infra": InfraDetector,
     "deps": DependencyDetector,
+    "qkd": QkdDetector,
 }
 
 
@@ -45,8 +49,8 @@ def all_detectors() -> list[Detector]:
 def detectors_for(languages: list[str] | None) -> list[Detector]:
     """Detectors for a --languages selection (None = all).
 
-    Language filtering never disables the config and dependency detectors:
-    they are cross-language and inventory-only.
+    Language filtering never disables the config, infrastructure,
+    dependency and QKD detectors: they are cross-language.
     """
     if not languages:
         return all_detectors()
@@ -55,6 +59,6 @@ def detectors_for(languages: list[str] | None) -> list[Detector]:
     if unknown:
         raise ValueError(f"unknown language(s): {', '.join(unknown)}")
     for token, cls in LANGUAGE_MAP.items():
-        if token in languages or token in ("config", "deps"):
+        if token in languages or token in ("config", "infra", "deps", "qkd"):
             selected.append(cls())
     return selected

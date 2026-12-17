@@ -1,19 +1,24 @@
 """Lattice command-line interface.
 
 Contract:
-    lattice scan <path> [--format cbom|html|sarif|all] [--out DIR]
-                        [--fail-on P0|P1|P2|P3] [--exclude GLOB]...
-                        [--languages py,java,js,go,c,rust,csharp,ruby,php,swift]
-                        [--policy cnsa2|cnsa1|fips140] [--quiet] [--verbose]
+    lattice scan <path> [--format cbom|html|sarif|md|all] [--out DIR]
+                        [--fail-on P0|P1|P2|P3] [--baseline CBOM]
+                        [--policy cnsa2|cnsa1|fips140|pqc-kex]
+                        [--mandate nist|us-federal] [--as-of YYYY-MM-DD]
+                        [--exclude GLOB]... [--include-build-output]
+                        [--languages py,java,...] [--quiet] [--verbose]
+    lattice plan <path> [--mandate nist|us-federal] [--format md|json] [--out FILE]
     lattice diff <baseline.json> <current.json> [--fail-on-new P0|P1|P2|P3]
                         [--format text|json] [--out FILE]
+    lattice trend <cbom.json>...
+    lattice mcp [--root DIR]
     lattice rules list
     lattice version
 
-Exit codes: 0 = success; 1 = --fail-on / --policy / --fail-on-new gate met;
-2 = usage error. A malformed input file never crashes a scan — it is
-skipped with a warning that appears in the scan summary. Findings accepted
-in lattice.toml never trip a gate.
+Exit codes: 0 = success; 1 = a gate was met (--fail-on, --policy, --mandate,
+--fail-on-new); 2 = usage error. A malformed input file never crashes a scan:
+it is skipped with a warning in the scan summary. Findings accepted in
+lattice.toml never trip a gate.
 """
 
 from __future__ import annotations
@@ -21,12 +26,19 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+from datetime import date
 from pathlib import Path
 
 from lattice import __version__
+from lattice.core.models import CBOM
 
-_FORMATS = ("cbom", "html", "sarif", "all")
-_OUTPUT_FILES = {"cbom": "cbom.json", "html": "report.html", "sarif": "findings.sarif"}
+_FORMATS = ("cbom", "html", "sarif", "md", "all")
+_OUTPUT_FILES = {
+    "cbom": "cbom.json",
+    "html": "report.html",
+    "sarif": "findings.sarif",
+    "md": "summary.md",
+}
 
 
 def _configure_logging(verbose: bool) -> None:
@@ -42,6 +54,13 @@ def _configure_logging(verbose: bool) -> None:
     root = logging.getLogger("lattice")
     root.handlers = [handler]
     root.setLevel(logging.DEBUG)
+
+
+def _iso_date(text: str) -> date:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"'{text}' is not a YYYY-MM-DD date") from None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -80,13 +99,38 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="LIST",
         help=(
             "comma-separated detector selection: "
-            "py,java,js,go,c,rust,csharp,ruby,php,swift (default: all)"
+            "py,java,js,go,c,rust,csharp,ruby,php,swift (default: all); "
+            "configuration, infrastructure and dependency files are always scanned"
         ),
     )
     scan_parser.add_argument(
         "--policy",
-        choices=["cnsa2", "cnsa1", "fips140"],
+        choices=["cnsa2", "cnsa1", "fips140", "pqc-kex"],
         help="also evaluate findings against a compliance profile; violations exit 1",
+    )
+    scan_parser.add_argument(
+        "--mandate",
+        choices=["nist", "us-federal"],
+        help=(
+            "migration schedule: reports quote its dates, and the scan exits 1 if a "
+            "finding is past its date (reports quote 'nist' by default, without gating)"
+        ),
+    )
+    scan_parser.add_argument(
+        "--as-of",
+        type=_iso_date,
+        metavar="YYYY-MM-DD",
+        help="date the --mandate gate compares with (default: today)",
+    )
+    scan_parser.add_argument(
+        "--baseline",
+        metavar="CBOM",
+        help="earlier cbom.json: --fail-on then counts only findings that are new since it",
+    )
+    scan_parser.add_argument(
+        "--include-build-output",
+        action="store_true",
+        help="also scan dist, build and target folders",
     )
     scan_parser.add_argument(
         "--max-file-bytes",
@@ -123,6 +167,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="write the drift report to FILE instead of stdout",
     )
 
+    plan_parser = sub.add_parser("plan", help="print an ordered post-quantum migration plan")
+    plan_parser.add_argument("path", nargs="?", default=".", help="file or directory to scan")
+    plan_parser.add_argument(
+        "--mandate", choices=["nist", "us-federal"], default="nist", help="migration schedule"
+    )
+    plan_parser.add_argument("--format", choices=["md", "json"], default="md")
+    plan_parser.add_argument("--out", metavar="FILE", help="write to FILE instead of stdout")
+
+    trend_parser = sub.add_parser("trend", help="show progress across stored CBOM files")
+    trend_parser.add_argument("cboms", nargs="+", metavar="cbom.json")
+
+    mcp_parser = sub.add_parser("mcp", help="serve Lattice to AI assistants over MCP (stdio)")
+    mcp_parser.add_argument(
+        "--root", default=".", metavar="DIR", help="only this directory can be scanned"
+    )
+
     rules_parser = sub.add_parser("rules", help="knowledge-base commands")
     rules_sub = rules_parser.add_subparsers(dest="rules_command")
     rules_sub.add_parser("list", help="print the algorithm knowledge base as a table")
@@ -149,30 +209,76 @@ def main(argv: list[str] | None = None) -> int:
         return _run_scan(args)
     if args.command == "diff":
         return _run_diff(args)
+    if args.command == "plan":
+        return _run_plan(args)
+    if args.command == "trend":
+        return _run_trend(args)
+    if args.command == "mcp":
+        from lattice.mcp import run
+
+        run(Path(args.root))
+        return 0
     parser.print_help()
     return 0
 
 
-def _run_diff(args: argparse.Namespace) -> int:
-    from pathlib import Path as _Path
+def _run_plan(args: argparse.Namespace) -> int:
+    from lattice.core.config import load_scan_config
+    from lattice.core.engine import DEFAULT_MAX_FILE_BYTES, scan
+    from lattice.core.plan import render_json, render_markdown
+    from lattice.detectors.registry import detectors_for
 
+    target = Path(args.path)
+    if not target.exists():
+        print(f"error: path not found: {target}", file=sys.stderr)
+        return 2
+    config, warnings = load_scan_config(target if target.is_dir() else target.parent)
+    cbom = scan(
+        target,
+        detectors_for(config.languages),
+        exclude=tuple(config.exclude),
+        max_bytes=config.max_file_bytes or DEFAULT_MAX_FILE_BYTES,
+    )
+    cbom.mandate = args.mandate
+    for warning in [*cbom.stats.warnings, *warnings]:
+        print(f"warning: {warning}", file=sys.stderr)
+    _write_or_print(render_json(cbom) if args.format == "json" else render_markdown(cbom), args.out)
+    return 0
+
+
+def _run_trend(args: argparse.Namespace) -> int:
+    from lattice.core.diff import CbomLoadError
+    from lattice.core.trend import load_point, render
+
+    try:
+        points = [load_point(Path(p)) for p in args.cboms]
+    except CbomLoadError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(render(points), end="")
+    return 0
+
+
+def _write_or_print(text: str, out: str | None) -> None:
+    if out is None:
+        sys.stdout.write(text)
+        return
+    path = Path(out)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    print(f"wrote {path}")
+
+
+def _run_diff(args: argparse.Namespace) -> int:
     from lattice.core.diff import CbomLoadError, diff, render_json, render_text
     from lattice.core.models import Priority
 
     try:
-        result = diff(_Path(args.baseline), _Path(args.current))
+        result = diff(Path(args.baseline), Path(args.current))
     except CbomLoadError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    rendered = render_json(result) if args.format == "json" else render_text(result)
-    if args.out:
-        out_path = _Path(args.out)
-        if out_path.parent != _Path():
-            out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(rendered, encoding="utf-8", newline="\n")
-        print(f"wrote {out_path}")
-    else:
-        print(rendered, end="")
+    _write_or_print(render_json(result) if args.format == "json" else render_text(result), args.out)
     if args.fail_on_new:
         regressions = result.new_at_or_above(Priority(args.fail_on_new))
         if regressions:
@@ -186,10 +292,12 @@ def _run_diff(args: argparse.Namespace) -> int:
 
 def _run_scan(args: argparse.Namespace) -> int:
     from lattice.core.config import load_scan_config
+    from lattice.core.deadlines import MANDATES, overdue
+    from lattice.core.diff import CbomLoadError, diff_scan
     from lattice.core.engine import DEFAULT_MAX_FILE_BYTES, scan
     from lattice.core.models import Priority
     from lattice.detectors.registry import detectors_for
-    from lattice.emitters import cbom_emitter, html_emitter, sarif_emitter
+    from lattice.emitters import cbom_emitter, html_emitter, markdown_emitter, sarif_emitter
 
     _configure_logging(getattr(args, "verbose", False))
 
@@ -231,8 +339,19 @@ def _run_scan(args: argparse.Namespace) -> int:
         detectors,
         exclude=exclude,
         max_bytes=max_bytes,
+        include_build_output=args.include_build_output,
     )
     cbom.stats.warnings.extend(config_warnings)
+    if args.mandate:
+        cbom.mandate = args.mandate
+
+    drift = None
+    if args.baseline:
+        try:
+            drift = diff_scan(Path(args.baseline), cbom)
+        except CbomLoadError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -240,6 +359,7 @@ def _run_scan(args: argparse.Namespace) -> int:
         "cbom": cbom_emitter.emit,
         "html": html_emitter.emit,
         "sarif": sarif_emitter.emit,
+        "md": lambda scanned: markdown_emitter.emit(scanned, drift),
     }
     selected = list(emitters) if args.format == "all" else [args.format]
     for fmt in selected:
@@ -261,7 +381,7 @@ def _run_scan(args: argparse.Namespace) -> int:
         violations = policy.evaluate(cbom.sorted_findings())
         if violations:
             print(
-                f"policy {policy.name}: {len(violations)} algorithm(s) outside the allowed set",
+                f"policy {policy.name}: {len(violations)} violation(s)",
                 file=sys.stderr,
             )
             for violation in violations:
@@ -269,10 +389,27 @@ def _run_scan(args: argparse.Namespace) -> int:
             print(f"  note: {policy.caveat}", file=sys.stderr)
             exit_code = 1
         elif not args.quiet:
-            print(f"policy {policy.name}: no detected algorithm outside the allowed set")
+            print(f"policy {policy.name}: no violations")
             print(f"  note: {policy.caveat}")
 
-    if fail_on:
+    if args.mandate:
+        mandate, as_of = MANDATES[args.mandate], args.as_of or date.today()
+        late = overdue(cbom.sorted_findings(), mandate, as_of)
+        if late:
+            print(
+                f"mandate {mandate.name}: {len(late)} finding(s) past their date on {as_of}",
+                file=sys.stderr,
+            )
+            exit_code = 1
+        elif not args.quiet:
+            print(f"mandate {mandate.name}: nothing past its date on {as_of}")
+
+    if fail_on and drift is not None:
+        fresh = drift.new_at_or_above(Priority(fail_on))
+        if fresh:
+            print(f"fail-on gate: {fresh} new finding(s) at or above {fail_on}", file=sys.stderr)
+            exit_code = 1
+    elif fail_on:
         threshold = Priority(fail_on).rank
         gated = sum(
             1
@@ -288,7 +425,8 @@ def _run_scan(args: argparse.Namespace) -> int:
     return exit_code
 
 
-def _print_summary(cbom) -> None:
+def _print_summary(cbom: CBOM) -> None:
+    from lattice.core.deadlines import key_establishment
     from lattice.core.models import Priority
     from lattice.core.severity import readiness_score
 
@@ -303,6 +441,13 @@ def _print_summary(cbom) -> None:
     )
     print(f"priorities: {summary}")
     print(f"readiness score: {readiness_score(cbom.findings)}/100")
+    kex = key_establishment(cbom)
+    if kex.percent_ready is not None:
+        print(
+            f"post-quantum key establishment: {kex.percent_ready}% "
+            f"({kex.vulnerable} quantum-vulnerable, {kex.hybrid} hybrid, "
+            f"{kex.post_quantum} post-quantum)"
+        )
     if cbom.stats.skipped_reasons:
         shown = cbom.stats.skipped_reasons[:10]
         print(f"skipped files ({len(cbom.stats.skipped_reasons)} total):", file=sys.stderr)

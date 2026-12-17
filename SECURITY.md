@@ -31,6 +31,9 @@ Full detail in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md). In short, Lattice:
 | Symlinks in a scanned tree | A planted symlink could point outside the scan root (another tenant's key, `/etc/shadow`) and be read into a report | File symlinks are skipped; directory symlinks are not followed (`os.walk(followlinks=False)`) | `test_security.py::test_symlinked_file_is_not_followed` |
 | `lattice diff` on a crafted CBOM | Malformed-but-valid JSON (non-list `components`, non-dict entries) could crash the tool | Defensive loader treats any non-list/non-dict as empty; totalizes the parse | `test_security.py::test_diff_survives_malformed_cbom` |
 | Detector regexes on huge/crafted files | Quadratic line-counting or catastrophic backtracking (ReDoS) → CPU DoS | Per-file **size cap** (1 MB default) bounds all input; whole-document regex matching uses an O(log n) `LineIndex` instead of per-match newline counting; detector regexes use anchored, per-line, negated-character-class patterns (no nested quantifiers) | `test_security.py::test_java_detector_scales_linearly_on_many_matches` |
+| Very long lines, huge whitespace runs, deeply nested code | Slow or crashed scan | Line length and whitespace are bounded before matching; call lookups are cached; a parser that runs out of depth falls back to pattern matching | `test_hardening.py` |
+| `lattice mcp` path arguments | An assistant asking for files outside the project | Paths are resolved and must stay inside `--root`; tools are read-only | `test_migration.py` |
+| GitHub Action inputs | Script injection through branch names or inputs | Inputs reach the script as environment variables, never as script text | none (reviewed by hand) |
 | Private-key material | Key bytes leaking into any output format | Header-only detection; snippet redaction of long base64/hex runs; PEM bodies dropped | `test_security.py::test_private_key_bytes_never_reach_any_output`, `test_emitters.py::test_no_key_material_in_any_output` |
 | X.509 / DER parsing | A malformed certificate crashing the parser (DoS) | Bounded, defensive DER walker (no third-party ASN.1 lib); fuzzed with thousands of garbage inputs | `test_hardening.py::test_der_walkers_never_raise_on_garbage` |
 | Binary / non-UTF-8 / oversized files | Memory blow-up or garbage findings | Size cap before read; null-byte binary sniff; `errors="replace"` decoding | `test_hardening.py` (size cap, binary, non-UTF-8) |
@@ -50,10 +53,10 @@ Full detail in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md). In short, Lattice:
 Run locally (all part of `pip install -e ".[dev]"`):
 
 ```bash
-bandit -c pyproject.toml -r lattice     # static security analysis (SAST)
+bandit -c pyproject.toml -r src/lattice     # static security analysis (SAST)
 pip-audit                               # known-CVE check on dependencies
 pytest tests/test_security.py           # the regression tests above
-ruff check . && mypy lattice            # lint + types
+ruff check . && mypy src/lattice            # lint + types
 ```
 
 CI runs Bandit and pip-audit on every push and pull request (see

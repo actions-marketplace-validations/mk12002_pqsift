@@ -16,9 +16,12 @@ palette switched by ``prefers-color-scheme``). Honesty rules enforced here:
 from __future__ import annotations
 
 import html
+from collections import Counter
 
+from lattice.core.deadlines import MANDATES, due_text, key_establishment
 from lattice.core.models import CBOM, Confidence, Finding, Priority
 from lattice.core.severity import readiness_score
+from lattice.rules.guidance import replacement_for
 
 _PRIORITY_LABELS = {
     Priority.P0: "P0 · act now",
@@ -85,6 +88,7 @@ td { padding: 9px 12px; border-top: 1px solid var(--line); vertical-align: top; 
 .badge { display: inline-block; padding: 1px 8px; border-radius: 10px;
          color: var(--badge-text); font-size: 11.5px; font-weight: 700;
          white-space: nowrap; }
+td.date { white-space: nowrap; }
 .badge.p0 { background: var(--p0); } .badge.p1 { background: var(--p1); }
 .badge.p2 { background: var(--p2); } .badge.p3 { background: var(--p3); }
 .badge.ok { background: var(--ok); }
@@ -109,6 +113,9 @@ code, .snippet { font-family: ui-monospace, Consolas, "Courier New", monospace;
 .accept-tag { display: inline-block; border: 1px solid var(--ok); color: var(--ok);
               border-radius: 10px; padding: 1px 8px; font-size: 11.5px;
               font-weight: 700; white-space: nowrap; }
+.meter { height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden;
+         border: 1px solid var(--border); margin: 8px 0 16px; }
+.meter span { display: block; height: 100%; background: var(--ok); }
 footer { margin-top: 48px; font-size: 13px; color: var(--muted);
          border-top: 1px solid var(--border); padding-top: 16px; }
 footer ul { padding-left: 18px; }
@@ -141,6 +148,8 @@ def _location(finding: Finding) -> str:
 def _algorithm_label(finding: Finding) -> str:
     asset = finding.asset
     label = asset.algorithm
+    if asset.parameter_set and asset.parameter_set != asset.algorithm:
+        label += f" [{asset.parameter_set}]"
     if asset.mode:
         label += f" / {asset.mode}"
     if asset.key_size and str(asset.key_size) not in asset.algorithm:
@@ -160,6 +169,8 @@ def emit(cbom: CBOM) -> str:
     hndl_count = sum(1 for f in active if f.assessment.hndl_relevant)
     low_conf = sum(1 for f in findings if f.asset.confidence == Confidence.LOW)
     actionable = [f for f in active if f.assessment.priority != Priority.NONE]
+
+    mandate = MANDATES[cbom.mandate]
 
     parts: list[str] = []
     parts.append(
@@ -224,16 +235,19 @@ def emit(cbom: CBOM) -> str:
             "score and the CI gate.</em></p>"
         )
 
+    parts.append(_deadline_section(cbom, active))
+
     # -- prioritized findings table -------------------------------------------------
     parts.append("<h2>Prioritized findings</h2>")
     if actionable:
         parts.append(
             '<div class="tablewrap"><table><thead><tr>'
             "<th>Priority</th><th>Algorithm</th><th>Location</th><th>Quantum</th>"
-            "<th>Classical</th><th>Confidence</th><th>Remediation</th></tr></thead><tbody>"
+            "<th>Classical</th><th>Deadline</th><th>Confidence</th><th>Remediation</th>"
+            "</tr></thead><tbody>"
         )
         for finding in actionable:
-            remediation = finding.assessment.pqc_replacement or "-"
+            remediation = replacement_for(finding) or "-"
             parts.append(
                 "<tr>"
                 f"<td>{_badge(finding.assessment.priority)}</td>"
@@ -241,6 +255,7 @@ def emit(cbom: CBOM) -> str:
                 f"<td><code>{_e(_location(finding))}</code></td>"
                 f"<td>{_e(finding.assessment.quantum_status.value)}</td>"
                 f"<td>{_e(finding.assessment.classical_status.value)}</td>"
+                f'<td class="date">{_e(due_text(finding, mandate) or "-")}</td>'
                 f"<td>{_confidence(finding)}</td>"
                 f"<td>{_e(remediation)}</td></tr>"
             )
@@ -294,15 +309,21 @@ def emit(cbom: CBOM) -> str:
         "<ul>"
         "<li>Every finding traces to a concrete matched pattern at a real file and line; "
         "Lattice reports nothing it did not match.</li>"
-        "<li>Priorities: classically broken crypto (MD5, SHA-1, DES, RC4, ECB usage) is P0 "
-        "regardless of quantum risk; Shor-broken key establishment/asymmetric encryption is "
-        "P0 via harvest-now-decrypt-later; Shor-broken signatures are P1; deprecated or "
-        "Grover-weakened primitives are P2; usable-but-not-preferred hashes are P3.</li>"
+        "<li>Priorities: crypto that is unsafe today (MD5, SHA-1, DES, RC4, ECB usage, RSA "
+        "below 2048 bits) is P0 regardless of quantum risk; Shor-broken key establishment and "
+        "asymmetric encryption is P0 via harvest-now-decrypt-later; Shor-broken signatures are "
+        "P1; deprecated primitives, unauthenticated CBC and weak hashes inside HMAC or a KDF "
+        "are P2; weak hashes the code declares non-security are P3.</li>"
+        "<li>AES-128 and SHA-256 are treated as acceptable, following NIST's post-quantum "
+        "guidance. The CNSA 2.0 policy applies its stricter sizes.</li>"
+        "<li>Deadlines come from NIST IR 8547 and bind US federal systems; for others they are "
+        "a planning reference.</li>"
         "<li>The HNDL rule is a heuristic about families of usage; it cannot see what data "
         "a given call actually protects.</li>"
-        "<li>Static analysis cannot see dynamically selected algorithms, runtime key sizes, "
-        "or dead code. Regex-based detectors (Java, JavaScript, C/C++, C#, Rust, configs) "
-        "can produce false positives — confidence levels are marked per finding.</li>"
+        "<li>Static analysis cannot see algorithms or key sizes chosen at runtime, what a "
+        "library negotiates by default, or whether code is ever reached. Detectors other than "
+        "Python and Go match patterns rather than parse, so confidence is marked per "
+        "finding.</li>"
         "<li>A CBOM is an inventory, not a proof of correct usage. Correctly-chosen "
         "algorithms can still be used unsafely in ways this tool does not evaluate.</li>"
         "<li>Private-key material is reported by location and type only; key bytes are "
@@ -312,6 +333,37 @@ def emit(cbom: CBOM) -> str:
 
     parts.append("</div></body></html>")
     return "".join(parts) + "\n"
+
+
+def _deadline_section(cbom: CBOM, active: list[Finding]) -> str:
+    """Key-establishment progress and how many findings fall due when."""
+    mandate = MANDATES[cbom.mandate]
+    kex = key_establishment(cbom)
+    parts = ["<h2>Migration deadlines</h2>"]
+    if kex.percent_ready is None:
+        parts.append("<p>No key establishment was found in the code Lattice could analyze.</p>")
+    else:
+        parts.append(
+            f"<p><strong>Post-quantum key establishment: {kex.percent_ready}%.</strong> "
+            f"{kex.hybrid + kex.post_quantum} of {kex.total} uses are post-quantum "
+            f"({kex.hybrid} hybrid, {kex.post_quantum} ML-KEM or similar); "
+            f"{kex.vulnerable} still rely on RSA, DH or elliptic curves.</p>"
+            f'<div class="meter" role="img" aria-label="{kex.percent_ready} percent ready">'
+            f'<span style="width:{kex.percent_ready}%"></span></div>'
+        )
+    due = Counter(due_text(f, mandate) for f in active)
+    due.pop(None, None)
+    if due:
+        parts.append(
+            f"<p>Schedule: {_e(mandate.name)} ({_e(mandate.basis)}).</p>"
+            '<div class="tablewrap"><table><thead><tr><th>Last acceptable day</th>'
+            "<th>Findings</th></tr></thead><tbody>"
+        )
+        for when in sorted(due, key=lambda d: (d != "now", str(d))):
+            label = "Already unsafe: replace now" if when == "now" else when
+            parts.append(f"<tr><td>{_e(str(label))}</td><td>{due[when]}</td></tr>")
+        parts.append("</tbody></table></div>")
+    return "".join(parts)
 
 
 def _finding_card(finding: Finding) -> str:
@@ -332,10 +384,9 @@ def _finding_card(finding: Finding) -> str:
         pieces.append(
             f'<div class="just"><strong>Accepted:</strong> {_e(finding.accepted_reason)}</div>'
         )
-    if finding.assessment.pqc_replacement:
-        pieces.append(
-            f'<div class="fix">Remediation: {_e(finding.assessment.pqc_replacement)}</div>'
-        )
+    remediation = replacement_for(finding)
+    if remediation:
+        pieces.append(f'<div class="fix">Remediation: {_e(remediation)}</div>')
     if asset.note:
         pieces.append(f'<div class="just"><em>{_e(asset.note)}</em></div>')
     if asset.snippet:

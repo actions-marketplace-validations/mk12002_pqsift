@@ -3,16 +3,17 @@
 The scoring is a small deterministic decision procedure specified by a truth
 table (tests/test_severity.py encodes it in full). Precedence:
 
-1. Classically broken (or broken *usage*, e.g. ECB) outranks everything —
-   broken today beats broken later. -> P0
-2. Quantum-broken with HNDL exposure (key exchange / asymmetric encryption:
-   captured ciphertext is decryptable once a quantum computer exists) -> P0.
-   Quantum-broken without HNDL (signatures: a recorded signature mostly
-   cannot be retro-forged) -> P1.
-3. Classically deprecated -> P2.
-4. Quantum-weakened (Grover) -> P2 for ciphers/KDFs, P3 for hashes (usable
-   today, larger sizes preferred long-term).
-5. Otherwise compliant -> NONE.
+1. Broken today outranks everything -> P0: broken algorithms, broken *usage*
+   (ECB), and parameters below the 112-bit floor (RSA-1024, P-192).
+   Two contexts soften a broken hash, because its collision weakness is not
+   what the construction relies on: inside HMAC or a KDF -> P2; declared
+   non-security by the code itself (``usedforsecurity=False``) -> P3.
+2. Quantum-broken with HNDL exposure (key exchange, asymmetric encryption and
+   TLS suites: captured ciphertext is decryptable once a quantum computer
+   exists) -> P0. Quantum-broken without HNDL (signatures) -> P1.
+3. Classically deprecated, or risky usage such as unauthenticated CBC -> P2.
+4. Otherwise compliant -> NONE. AES-128 and SHA-256 land here: NIST IR 8547
+   keeps them, and CNSA 2.0's stricter sizes are checked by ``--policy``.
 
 The HNDL rule is a *heuristic*: it assumes key-exchange and asymmetric-
 encryption traffic can be captured and stored, while signatures have little
@@ -31,10 +32,19 @@ from lattice.core.models import (
     QuantumStatus,
 )
 from lattice.rules.algorithms import AlgorithmInfo
+from lattice.rules.names import CURVE_BITS
 
 #: Families whose captured traffic/ciphertext retains value to a future
 #: quantum-equipped adversary (harvest-now-decrypt-later).
-_HNDL_FAMILIES = frozenset({Family.KEY_EXCHANGE, Family.ASYMMETRIC_CIPHER})
+_HNDL_FAMILIES = frozenset({Family.KEY_EXCHANGE, Family.ASYMMETRIC_CIPHER, Family.PROTOCOL})
+
+#: constructions whose security does not rest on the hash's collision resistance
+_KEYED_FAMILIES = frozenset({Family.MAC, Family.KDF})
+
+#: below these sizes the classical strength is under 112 bits
+_MIN_MODULUS_BITS = 2048
+_MIN_CURVE_BITS = 224
+_MODULUS_ALGORITHMS = frozenset({"RSA", "DSA", "DH", "ELGAMAL"})
 
 #: Weights used by the readiness score. Documented in every report.
 _SCORE_WEIGHTS: dict[Priority, float] = {
@@ -61,6 +71,17 @@ def hndl_relevant(family: Family) -> bool:
     return family in _HNDL_FAMILIES
 
 
+def weak_parameters(asset: CryptoAsset) -> str | None:
+    """Describe a key size or curve below the 112-bit classical floor, if any."""
+    if asset.algorithm in _MODULUS_ALGORITHMS and asset.key_size:
+        if asset.key_size < _MIN_MODULUS_BITS:
+            return f"{asset.key_size}-bit"
+    bits = CURVE_BITS.get(asset.curve or "")
+    if bits is not None and bits < _MIN_CURVE_BITS:
+        return str(asset.curve)
+    return None
+
+
 def classical_risk(asset: CryptoAsset, info: AlgorithmInfo) -> ClassicalStatus:
     """Classical status of this *usage*: mode-of-operation flags override the algorithm.
 
@@ -74,6 +95,8 @@ def classical_risk(asset: CryptoAsset, info: AlgorithmInfo) -> ClassicalStatus:
             return ClassicalStatus.BROKEN_USAGE
         if mode == "CBC" and info.classical_status == ClassicalStatus.SECURE:
             return ClassicalStatus.WEAK_USAGE
+    if weak_parameters(asset):
+        return ClassicalStatus.WEAK_PARAMETERS
     return info.classical_status
 
 
@@ -89,7 +112,25 @@ def assess(asset: CryptoAsset, info: AlgorithmInfo) -> Assessment:
     c = classical_risk(asset, info)
     hndl = q == QuantumStatus.BROKEN and hndl_relevant(family)
 
-    if c in (ClassicalStatus.BROKEN, ClassicalStatus.BROKEN_USAGE):
+    if c == ClassicalStatus.BROKEN and info.family == Family.HASH and not asset.security_use:
+        priority = Priority.P3
+        justification = (
+            f"{asset.algorithm} is broken for security purposes, but this call declares "
+            "itself non-security; confirm nothing relies on it resisting tampering."
+        )
+    elif c == ClassicalStatus.BROKEN and info.family == Family.HASH and family in _KEYED_FAMILIES:
+        priority = Priority.P2
+        justification = (
+            f"{asset.algorithm} inside a {family.value.upper()} is not broken by collisions, but "
+            f"{asset.algorithm} is being retired; move to SHA-256 or stronger."
+        )
+    elif c == ClassicalStatus.WEAK_PARAMETERS:
+        priority = Priority.P0
+        justification = (
+            f"{weak_parameters(asset)} {asset.algorithm} is below the 112-bit security floor "
+            "and already disallowed by NIST, independent of quantum computing."
+        )
+    elif c in (ClassicalStatus.BROKEN, ClassicalStatus.BROKEN_USAGE):
         priority = Priority.P0
         if c == ClassicalStatus.BROKEN_USAGE:
             justification = (
@@ -126,21 +167,19 @@ def assess(asset: CryptoAsset, info: AlgorithmInfo) -> Assessment:
             "padding-oracle prone; use an AEAD mode (GCM or ChaCha20-Poly1305)."
         )
     elif q == QuantumStatus.WEAKENED:
-        if family == Family.HASH:
-            priority = Priority.P3
-            justification = (
-                f"{asset.algorithm} is usable today; Grover's algorithm halves its "
-                "preimage margin, so prefer larger outputs for long-lived designs."
-            )
-        else:
-            priority = Priority.P2
-            justification = (
-                f"{asset.algorithm} is weakened by Grover's algorithm; "
-                f"{info.pqc_replacement or 'stronger parameters'} restores the margin."
-            )
+        priority = Priority.P2
+        justification = (
+            f"{asset.algorithm} has too little margin to keep long term; move to "
+            f"{info.pqc_replacement or 'stronger parameters'}."
+        )
     else:
         priority = Priority.NONE
-        justification = f"{asset.algorithm} is quantum-resistant and classically secure."
+        justification = (
+            f"{asset.algorithm} is acceptable today; its quantum exposure depends on the "
+            "negotiated key exchange."
+            if q == QuantumStatus.NA
+            else f"{asset.algorithm} is quantum-resistant and classically secure."
+        )
 
     return Assessment(
         quantum_status=q,

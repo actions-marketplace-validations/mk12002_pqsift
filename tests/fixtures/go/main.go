@@ -3,7 +3,7 @@
 // Known answers (all high confidence — Go rejects unused imports):
 // - crypto/md5                              -> MD5, P0 classically broken
 // - crypto/rsa                              -> RSA, P0 quantum-broken + HNDL
-// - crypto/sha256                           -> SHA-256, P3
+// - crypto/sha256                           -> SHA-256, compliant
 // - golang.org/x/crypto/chacha20poly1305    -> CHACHA20, compliant
 package main
 

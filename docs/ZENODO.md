@@ -2,7 +2,7 @@
 
 A **DOI (Digital Object Identifier)** is a permanent, citable identifier. Archiving a
 GitHub release on **Zenodo** mints one automatically, so instead of handing someone a
-GitHub URL you can write *"Lattice v0.4.0, DOI: 10.5281/zenodo.XXXXXXX."* This is the
+GitHub URL you can write *"Lattice v0.5.0, DOI: 10.5281/zenodo.XXXXXXX."* This is the
 single cheapest credibility upgrade for the project.
 
 Lattice is already prepared for this: [`CITATION.cff`](https://github.com/mk12002/Lattice/blob/main/CITATION.cff) supplies the
@@ -22,14 +22,14 @@ citation metadata Zenodo reads.
 
 ```bash
 # ensure version is bumped and CHANGELOG updated (see docs/RELEASING.md), then:
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 Publishing a GitHub **Release** from that tag (the `release.yml` workflow does this
 automatically) triggers Zenodo, which archives the source tarball and mints:
 
-- a **version DOI** (points at exactly v0.4.0), and
+- a **version DOI** (points at exactly v0.5.0), and
 - a **concept DOI** (always points at the latest version).
 
 ## Add the badge
@@ -50,7 +50,7 @@ doi: 10.5281/zenodo.XXXXXXX
 ## Then you can cite it properly
 
 > Lattice contributors. *Lattice: a crypto-agility and post-quantum-readiness scanner*,
-> version 0.4.0, 2026. Zenodo. https://doi.org/10.5281/zenodo.XXXXXXX
+> version 0.5.0, 2026. Zenodo. https://doi.org/10.5281/zenodo.XXXXXXX
 
 GitHub also renders a **"Cite this repository"** button from `CITATION.cff`, and once the
 DOI is set there, that button offers a DOI-anchored citation.

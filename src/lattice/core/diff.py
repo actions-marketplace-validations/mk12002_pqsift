@@ -7,7 +7,8 @@ Lattice output is deterministic, two CBOMs diff meaningfully.
 Findings are keyed by (algorithm, file path, priority) — line numbers are
 deliberately excluded so pure code motion doesn't read as churn — and
 compared as multisets. "New" means the current scan has more occurrences
-of a key than the baseline; "resolved" means fewer.
+of a key than the baseline; "resolved" means fewer. Findings accepted in
+lattice.toml are left out on both sides.
 """
 
 from __future__ import annotations
@@ -17,7 +18,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lattice.core.models import Priority
+from lattice.core.models import CBOM, Priority
+from lattice.core.severity import readiness_score
 
 #: (algorithm, file path, priority) -> identity of a finding for drift purposes
 _Key = tuple[str, str, str]
@@ -86,6 +88,8 @@ def _load(path: Path) -> tuple[Counter[_Key], int | None]:
         if not isinstance(component, dict):
             continue
         properties = _prop_map(component)
+        if properties.get("lattice:accepted") == "true":
+            continue  # owned risks are neither drift nor a reason to fail a gate
         priority = str(properties.get("lattice:priority", Priority.NONE.value))
         location = _first_location(component)
         keys[(str(component.get("name", "?")), location, priority)] += 1
@@ -101,8 +105,23 @@ def _load(path: Path) -> tuple[Counter[_Key], int | None]:
 
 def diff(baseline_path: Path, current_path: Path) -> DiffResult:
     """Compare two CBOM files; deterministic ordering in the result."""
-    baseline, baseline_score = _load(baseline_path)
-    current, current_score = _load(current_path)
+    return _compare(_load(baseline_path), _load(current_path))
+
+
+def diff_scan(baseline_path: Path, cbom: CBOM) -> DiffResult:
+    """Compare a finished scan with a stored baseline CBOM."""
+    current = Counter(
+        (f.asset.algorithm, f.asset.file_path, f.assessment.priority.value)
+        for f in cbom.findings
+        if f.accepted_reason is None
+    )
+    return _compare(_load(baseline_path), (current, readiness_score(cbom.findings)))
+
+
+def _compare(
+    before: tuple[Counter[_Key], int | None], after: tuple[Counter[_Key], int | None]
+) -> DiffResult:
+    (baseline, baseline_score), (current, current_score) = before, after
     result = DiffResult(baseline_score=baseline_score, current_score=current_score)
     for key in sorted(set(baseline) | set(current), key=_sort_key):
         delta = current[key] - baseline[key]

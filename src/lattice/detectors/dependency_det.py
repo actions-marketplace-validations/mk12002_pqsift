@@ -33,6 +33,11 @@ _PYTHON_LIBS = {
     "jwcrypto": "",
     "oscrypto": "",
     "hkdf": "",
+    "python-jose": "",
+    "authlib": "",
+    "liboqs-python": "post-quantum library",
+    "pqcrypto": "post-quantum library",
+    "kyber-py": "post-quantum library",
 }
 
 _JS_LIBS = {
@@ -48,6 +53,13 @@ _JS_LIBS = {
     "bcryptjs": "",
     "argon2": "",
     "sshpk": "",
+    "jsonwebtoken": "",
+    "node-rsa": "",
+    "@noble/curves": "",
+    "@noble/hashes": "",
+    "@noble/ciphers": "",
+    "@noble/post-quantum": "post-quantum library",
+    "mlkem": "post-quantum library",
     "md5": "package implements MD5 (classically broken)",
     "sha1": "package implements SHA-1 (classically broken)",
 }
@@ -91,9 +103,38 @@ _RUST_CRATES = {
     "pbkdf2": "",
     "blake2": "",
     "blake3": "",
+    "rustls-post-quantum": "post-quantum key exchange",
     "pqcrypto": "post-quantum library",
     "ml-kem": "post-quantum library",
     "ml-dsa": "post-quantum library",
+}
+
+
+_RUBY_GEMS = {
+    "bcrypt": "",
+    "rbnacl": "",
+    "openssl": "",
+    "jwt": "",
+    "argon2": "",
+    "ed25519": "",
+    "lockbox": "",
+}
+
+_PHP_PACKAGES = {
+    "phpseclib/phpseclib": "",
+    "firebase/php-jwt": "",
+    "lcobucci/jwt": "",
+    "paragonie/sodium_compat": "",
+    "defuse/php-encryption": "",
+}
+
+_NUGET_PACKAGES = {
+    "bouncycastle.cryptography": "",
+    "portable.bouncycastle": "",
+    "nsec.cryptography": "",
+    "sodium.core": "",
+    "system.identitymodel.tokens.jwt": "",
+    "bcrypt.net-next": "",
 }
 
 
@@ -104,15 +145,31 @@ class DependencyDetector(Detector):
 
     def applies_to(self, path: PurePath) -> bool:
         name = path.name.lower()
-        return (name.startswith("requirements") and name.endswith(".txt")) or name in (
-            "package.json",
-            "pom.xml",
-            "go.mod",
-            "cargo.toml",
-            "pyproject.toml",
-            "build.gradle",
-            "build.gradle.kts",
-            "pipfile",
+        return (
+            (name.startswith("requirements") and name.endswith(".txt"))
+            or name
+            in (
+                "package.json",
+                "pom.xml",
+                "go.mod",
+                "cargo.toml",
+                "pyproject.toml",
+                "build.gradle",
+                "build.gradle.kts",
+                "pipfile",
+                "package-lock.json",
+                "yarn.lock",
+                "pnpm-lock.yaml",
+                "poetry.lock",
+                "uv.lock",
+                "cargo.lock",
+                "go.sum",
+                "gemfile",
+                "gemfile.lock",
+                "composer.json",
+                "directory.packages.props",
+            )
+            or path.suffix.lower() == ".csproj"
         )
 
     def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
@@ -132,6 +189,19 @@ class DependencyDetector(Detector):
             yield from self._cargo(path, content, lines)
         elif name.startswith("build.gradle"):
             yield from self._gradle(path, lines)
+        elif name in ("poetry.lock", "uv.lock", "cargo.lock"):
+            table = _RUST_CRATES if name == "cargo.lock" else _PYTHON_LIBS
+            yield from self._match_lines(path, lines, table, _toml_lock_name)
+        elif name in ("package-lock.json", "yarn.lock", "pnpm-lock.yaml"):
+            yield from self._match_lines(path, lines, _JS_LIBS, _js_lock_name)
+        elif name == "go.sum":
+            yield from self._match_lines(path, lines, _GO_MODULES, _first_word)
+        elif name.startswith("gemfile"):
+            yield from self._match_lines(path, lines, _RUBY_GEMS, _gem_name)
+        elif name == "composer.json":
+            yield from self._match_lines(path, lines, _PHP_PACKAGES, _quoted_key)
+        else:
+            yield from self._match_lines(path, lines, _NUGET_PACKAGES, _nuget_name)
 
     # -- emission helper ---------------------------------------------------------
 
@@ -260,3 +330,34 @@ def _find_line(lines: list[str], needle: str) -> int:
         if needle in line:
             return i
     return 1
+
+
+def _toml_lock_name(line: str) -> str:
+    m = re.match(r"^name = \"([^\"]+)\"", line)
+    return m.group(1).lower() if m else ""
+
+
+def _js_lock_name(line: str) -> str:
+    """Package name from a package-lock, yarn or pnpm entry header."""
+    m = re.match(r"^\s*\"node_modules/(?:.*/node_modules/)?((?:@[^/\"]+/)?[^/\"]+)\": *\{", line)
+    m = m or re.match(r"^\s*[\"']?/?((?:@[\w.-]+/)?[\w.-]+)@[^:]*[\"']?:\s*$", line)
+    return m.group(1) if m else ""
+
+
+def _first_word(line: str) -> str:
+    return line.split(" ", 1)[0]
+
+
+def _gem_name(line: str) -> str:
+    m = re.match(r"^\s*gem\s+[\"']([\w-]+)[\"']|^ {4}([\w-]+) \(", line)
+    return (m.group(1) or m.group(2)) if m else ""
+
+
+def _quoted_key(line: str) -> str:
+    m = re.match(r"^\s*\"([^\"]+)\"\s*:", line)
+    return m.group(1) if m else ""
+
+
+def _nuget_name(line: str) -> str:
+    m = re.search(r"<Package(?:Reference|Version)\s+(?:Include|Update)=\"([^\"]+)\"", line)
+    return m.group(1).lower() if m else ""

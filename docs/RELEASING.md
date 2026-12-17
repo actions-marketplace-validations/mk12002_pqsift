@@ -7,7 +7,8 @@ document is the exact checklist.
 ## Versioning
 
 Lattice uses semantic-ish versioning. The version lives in **two places that must match**:
-`pyproject.toml` (`version = "..."`) and `src/lattice/__init__.py` (`__version__`). `lattice
+`pyproject.toml` (`version = "..."`) and `src/lattice/__init__.py` (`__version__`). Also update
+`CITATION.cff` and the `@vX.Y.Z` / `rev:` examples in `README.md` and `docs/`. `lattice
 version`, the CBOM `metadata.tools`, and the SARIF driver all read the latter, so a release
 must bump both and update `CHANGELOG.md`.
 
@@ -21,12 +22,14 @@ ruff check . && ruff format --check . && mypy src/lattice && pytest
 python -m build && twine check dist/*      # packaging is valid
 
 # 3. tag and push — this triggers .github/workflows/release.yml
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 The `release` workflow then: runs the test gate, builds the sdist+wheel, `twine check`s them,
-creates a GitHub Release with generated notes and the artifacts attached, and (if PyPI is set
+creates a GitHub Release with generated notes and the artifacts attached, pushes a container image
+to `ghcr.io/mk12002/lattice` (new packages start private: make it public once in the package
+settings), and (if PyPI is set
 up, below) publishes to PyPI.
 
 ## One-time PyPI setup (maintainer action — cannot be automated here)

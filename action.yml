@@ -1,0 +1,76 @@
+name: Lattice cryptography scan
+description: Find quantum-vulnerable and broken cryptography, comment on pull requests, and gate on what is new.
+author: Lattice contributors
+branding:
+  icon: lock
+  color: blue
+
+inputs:
+  path:
+    description: Folder to scan
+    default: "."
+  fail-on:
+    description: Fail at or above this priority (P0, P1, P2 or P3). Empty means never.
+    default: ""
+  new-only:
+    description: On pull requests, let fail-on count only findings the change introduces
+    default: "true"
+  policy:
+    description: Compliance profile to enforce (cnsa2, cnsa1, fips140 or pqc-kex)
+    default: ""
+  mandate:
+    description: Migration schedule to enforce (nist or us-federal)
+    default: ""
+  comment:
+    description: Post a summary on the pull request (needs pull-requests write permission)
+    default: "false"
+  upload-sarif:
+    description: Send findings to GitHub code scanning (needs security-events write permission)
+    default: "false"
+  output-dir:
+    description: Where the reports are written
+    default: lattice-report
+  token:
+    description: Token used for the pull-request comment
+    default: ${{ github.token }}
+
+outputs:
+  report-dir:
+    description: Folder holding cbom.json, report.html, findings.sarif and summary.md
+    value: ${{ steps.scan.outputs.report-dir }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install Lattice
+      shell: bash
+      run: pip install --quiet "$GITHUB_ACTION_PATH"
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        LATTICE_PATH: ${{ inputs.path }}
+        LATTICE_OUT: ${{ inputs.output-dir }}
+        LATTICE_FAIL_ON: ${{ inputs.fail-on }}
+        LATTICE_NEW_ONLY: ${{ inputs.new-only }}
+        LATTICE_POLICY: ${{ inputs.policy }}
+        LATTICE_MANDATE: ${{ inputs.mandate }}
+        LATTICE_COMMENT: ${{ inputs.comment }}
+        LATTICE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        LATTICE_PR: ${{ github.event.pull_request.number }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/github_action.sh"
+    - name: Upload to code scanning
+      if: inputs.upload-sarif == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.scan.outputs.report-dir }}/findings.sarif
+        category: lattice
+    - name: Apply the gate
+      shell: bash
+      env:
+        CODE: ${{ steps.scan.outputs.exit-code }}
+      run: exit "$CODE"

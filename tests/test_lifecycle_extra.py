@@ -173,7 +173,7 @@ def test_fips140_flags_md5_permits_aes128(tmp_path):
 
 
 def test_new_policies_registered():
-    assert set(POLICIES) == {"cnsa2", "cnsa1", "fips140"}
+    assert set(POLICIES) == {"cnsa2", "cnsa1", "fips140", "pqc-kex"}
 
 
 def test_policy_cli_accepts_new_packs(tmp_path):

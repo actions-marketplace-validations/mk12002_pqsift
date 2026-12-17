@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import random
+import time
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -152,7 +153,7 @@ def test_config_detector_never_raises_on_malformed_text():
 
 def test_malformed_certificate_reports_presence_only():
     detector = ConfigDetector()
-    content = "-----BEGIN CERTIFICATE-----\nbm90IGEgY2VydA==\n-----END CERTIFICATE-----\n"
+    content = "-----BEGIN CERTIFICATE-----\nMIIBszCCAVmg\n-----END CERTIFICATE-----\n"
     assets = list(detector.detect(PurePosixPath("bad.crt"), content))
     assert len(assets) == 1
     assert assets[0].algorithm == "UNKNOWN"
@@ -170,3 +171,26 @@ def test_redact_masks_long_token_runs():
 
 def test_redact_drops_pem_lines():
     assert redact("-----BEGIN RSA PRIVATE KEY-----") == "[PEM material redacted]"
+
+
+def test_the_standard_library_scans_without_detector_errors():
+    """Real code at scale: no file may make a detector fail."""
+    import sysconfig
+
+    stdlib = Path(sysconfig.get_paths()["stdlib"])
+    errors = []
+    for folder in ("email", "http", "asyncio", "json", "urllib"):
+        stats = scan(stdlib / folder, all_detectors()).stats
+        errors += [r for r in stats.skipped_reasons if "detector error" in r]
+    assert errors == []
+
+
+@pytest.mark.parametrize("name", ["a.yaml", "a.java", "a.c", "a.js", "a.go", "a.cs", "a.conf"])
+def test_hostile_files_take_linear_time(name):
+    """Huge gaps and self-calling functions used to make matching quadratic."""
+    hostile = " " * 100_000 + "x\n" + "int f(int a){ EVP_get_digestbyname(a); }\n" * 1500
+    started = time.perf_counter()
+    for detector in all_detectors():
+        if detector.applies_to(PurePosixPath(name)):
+            list(detector.detect(PurePosixPath(name), hostile))
+    assert time.perf_counter() - started < 10

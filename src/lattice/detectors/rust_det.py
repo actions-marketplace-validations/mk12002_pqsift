@@ -18,6 +18,8 @@ from pathlib import PurePath
 
 from lattice.core.models import Confidence, CryptoAsset, Family
 from lattice.detectors.base import Detector, make_snippet
+from lattice.detectors.source import Source
+from lattice.rules.names import parse
 
 #: crate name (as it appears in `use crate::...`) -> (algorithm, family, mode, curve)
 _USE_MAP: dict[str, tuple[str, Family | None, str | None, str | None]] = {
@@ -53,6 +55,10 @@ _USE_MAP: dict[str, tuple[str, Family | None, str | None, str | None]] = {
     "ml_dsa": ("ML-DSA", Family.SIGNATURE, None, None),
     "pqcrypto_mlkem": ("ML-KEM", Family.KEY_EXCHANGE, None, None),
     "pqcrypto_mldsa": ("ML-DSA", Family.SIGNATURE, None, None),
+    "slh_dsa": ("SLH-DSA", Family.SIGNATURE, None, None),
+    "pqc_kyber": ("ML-KEM", Family.KEY_EXCHANGE, None, None),
+    "md4": ("MD4", Family.HASH, None, None),
+    "hkdf": ("HKDF", Family.KDF, None, None),
 }
 
 _USE_LINE = re.compile(r"^\s*(?:pub\s+)?use\s+([A-Za-z_][A-Za-z0-9_]*)\b")
@@ -72,6 +78,12 @@ _OPENSSL_SIMPLE = {
 }
 _OPENSSL_RSA_GENERATE = re.compile(r"\bRsa::generate\s*\(\s*(\d+)?")
 _OPENSSL_EC_CURVE = re.compile(r"\bNid::(X9_62_PRIME256V1|SECP256K1|SECP384R1|SECP521R1)\b")
+
+_RSA_NEW = re.compile(r"\bRsaPrivateKey::new\s*\([^,\n]+,\s*(\d+)\s*\)")
+_PARAMETER_SET = re.compile(r"\b(MlKem|MlDsa)(512|768|1024|44|65|87)\b")
+_RUSTLS_GROUP = re.compile(
+    r"\bkx_group::(X25519MLKEM768|SECP256R1MLKEM768|X25519|SECP256R1|SECP384R1)\b"
+)
 
 #: ring tokens
 _RING = {
@@ -134,7 +146,8 @@ class RustDetector(Detector):
                 note=note,
             )
 
-        for i, line_text in enumerate(lines, start=1):
+        code_lines = Source(content).code.splitlines()
+        for i, line_text in enumerate(code_lines, start=1):
             use = _USE_LINE.match(line_text)
             if use:
                 crate = use.group(1)
@@ -165,6 +178,30 @@ class RustDetector(Detector):
             if rsa:
                 key_size = int(rsa.group(1)) if rsa.group(1) else None
                 yield from emit(i, "RSA", key_size=key_size)
+
+            generated = _RSA_NEW.search(line_text)
+            if generated:
+                yield from emit(i, "RSA", key_size=int(generated.group(1)))
+
+            named = _PARAMETER_SET.search(line_text)
+            if named:
+                kem = named.group(1) == "MlKem"
+                yield from emit(
+                    i,
+                    "ML-KEM" if kem else "ML-DSA",
+                    usage_family=Family.KEY_EXCHANGE if kem else Family.SIGNATURE,
+                    note=f"parameter set {named.group(1)}{named.group(2)}",
+                )
+
+            for m in _RUSTLS_GROUP.finditer(line_text):
+                for parsed in parse(m.group(1)):
+                    hybrid = "MLKEM" in m.group(1)
+                    yield from emit(
+                        i,
+                        parsed.algorithm if hybrid else "ECDH",
+                        curve=parsed.curve,
+                        usage_family=Family.KEY_EXCHANGE,
+                    )
 
             curve_match = _OPENSSL_EC_CURVE.search(line_text)
             if curve_match:

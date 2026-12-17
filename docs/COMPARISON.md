@@ -1,57 +1,37 @@
-# How Lattice compares to existing tools
+# How Lattice compares
 
-Honest positioning, not marketing. Lattice has real prior art — the CBOM concept itself
-comes from IBM's work now stewarded by the Post-Quantum Cryptography Alliance — and it also
-has real differences. Claims below are grounded in each project's public documentation as of
-July 2026; none of these tools were benchmarked head-to-head (CBOMkit requires SonarQube +
-service infrastructure we did not replicate).
+Based on each project's public documentation and repository as of December 2026. We did not run the
+other tools side by side. If something here is out of date, please open an issue.
 
-## The landscape
+## The tools
 
-| | **Lattice** | **CBOMkit / sonar-cryptography** (PQCA, ex-IBM) | **Semgrep / CodeQL crypto rules** | **testssl.sh / sslyze** |
-|---|---|---|---|---|
-| What it is | Standalone CLI CBOM scanner + prioritizer | SonarQube plugin + repo-scanning service + container scanner (cbomkit-theia) | General SAST engines with community crypto rules | Network-side TLS endpoint scanners |
-| Languages | Python (AST), Java, JS/TS, Go, C/C++, Rust, C#, configs/PEM/X.509, 6 manifest formats | Java and Python source (plugin); container filesystems (theia) | Many languages, rule-dependent depth | None (network protocol only) |
-| Infrastructure needed | `pip install`, zero runtime deps, offline | SonarQube server; service variant adds a database + frontend | CLI (Semgrep) / CodeQL DB build | CLI |
-| Output | CycloneDX-style CBOM + self-contained HTML + SARIF, deterministic | CycloneDX CBOM with precise locations | SARIF/JSON findings (no CBOM inventory) | Text/JSON endpoint reports |
-| PQC judgment | P0–P3 migration priorities with HNDL weighting + per-finding justification | Whitelist-based quantum-safe compliance check (compliant / not) | None built in (rules flag patterns, no PQC model) | Flags weak protocol/cipher config |
-| Migration lifecycle | Accepted-risk file with mandatory reasons + expiry; CBOM drift diff gate; CNSA 2.0 policy pack | Compliance service; no acceptance/drift workflow documented | Semgrep has generic ignore comments | N/A |
-| Honesty features | Per-finding confidence, "inventory ≠ proof" framing, conservative-bias docs | Location evidence | Rule-dependent | Protocol-level facts |
+| Tool | What it is | Stands out for | Keep in mind |
+|---|---|---|---|
+| **Lattice** | command line, GitHub Action, MCP server | 12 languages plus configuration and certificates, deadlines per finding, judges pull requests on new findings only, no dependencies, offline | patterns rather than full parsing outside Python; no containers, binaries or live servers |
+| **[sonar-cryptography](https://github.com/cbomkit/sonar-cryptography)** (PQCA) | SonarQube plugin | real syntax trees for Java, Python and C#; Go and C/C++ as optional profiles | needs SonarQube |
+| **[CBOMkit](https://github.com/cbomkit/cbomkit)** (PQCA) | service around that plugin with a web view and compliance check | the best known CBOM project; browsing and storing CBOMs | a service to run |
+| **[cbomkit-theia](https://github.com/cbomkit/cbomkit-theia)** (PQCA) | container image and folder scanner | certificates, keys and configuration inside images | not source code |
+| **pqc-tools** (quantakrypto) | TypeScript tool set with an MCP server | rewrites code, checks against mandates | |
+| **Crypto Finder** (SCANOSS) | command line | shows which cryptography is reachable | needs an API key; GPL-2.0 |
+| **qunoq-scanner** | Rust command line | binaries, containers, live TLS and SSH | new project |
+| **SonarQube** 2026.6 | commercial platform | built-in CBOM (beta) | Enterprise and Data Center editions; not on pull requests |
 
-## Where Lattice is genuinely different
+## Choose Lattice when
 
-1. **Prioritization instead of a binary verdict.** A whitelist check answers "is this
-   quantum-safe: yes/no." A migration team needs *ordering*: harvest-now-decrypt-later
-   key exchange before signatures, broken-today before broken-later. Lattice's P0–P3 +
-   HNDL model is the scheduling input, with the reasoning attached to every finding.
-2. **Zero infrastructure.** No server, no database, no language-analysis backend — one
-   `pip install`, stdlib-only, runs offline. The cost of *starting* a crypto inventory
-   drops to one command.
-3. **Determinism as a product feature.** Byte-identical output (modulo one timestamp)
-   makes CBOMs diffable, which is what makes `lattice diff --fail-on-new P0` possible:
-   block PRs that introduce weak crypto without failing on pre-existing debt.
-4. **The acceptance workflow.** Real codebases have MD5-as-cache-key. A suppression that
-   deletes the finding corrupts the inventory; Lattice acceptances require a reason,
-   support expiry, stay visible in every report, and emit standard SARIF suppressions.
-5. **Breadth per unit of setup.** Rust and C# coverage in particular — the incumbent CBOM
-   scanner covers Java and Python source.
+- you want an answer in a minute without a server, an account or a build;
+- your code mixes languages, configuration and certificates;
+- pull requests should be judged on what they add, not on the old backlog;
+- nothing may leave your machine.
 
-## Where the alternatives are stronger — use them when this matters
+## Choose something else when
 
-- **sonar-cryptography's Java/Python analysis is deeper** than Lattice's regex-based Java
-  detector: it resolves more API surface with a real language backend. If you live in
-  SonarQube and only need Java/Python, it is the more precise choice.
-- **cbomkit-theia scans container images**; Lattice scans source trees. Different layer —
-  they compose.
-- **CodeQL/Semgrep** can express *usage-correctness* queries (nonce reuse, static IVs)
-  that are outside Lattice's inventory scope by design.
-- **testssl.sh/sslyze** see the *negotiated* TLS reality of a live endpoint, which no
-  static scanner can.
+- **You run SonarQube and write mostly Java:** CBOMkit's plugin works on real syntax trees and
+  resolves more than Lattice's patterns.
+- **You ship containers or binaries:** cbomkit-theia or qunoq-scanner. Lattice reads source only.
+- **You need what a server really negotiates:** testssl.sh or sslyze.
+- **You need to know whether cryptography is used correctly** (repeated nonces, fixed IVs): CodeQL
+  or Semgrep.
+- **You want code rewritten for you:** pqc-tools. Lattice shows examples and leaves the change to
+  you.
 
-A serious PQC program would plausibly use Lattice for the fast, prioritized, CI-gated
-source inventory and layer the others where their depth applies.
-
-*Sources: [github.com/cbomkit/cbomkit](https://github.com/cbomkit/cbomkit),
-[github.com/cbomkit/sonar-cryptography](https://github.com/cbomkit/sonar-cryptography),
-[PQCA CBOMkit announcement](https://pqca.org/blog/2025/pqca-announces-cbomkit-advanced-tools-for-generating-and-analyzing-cryptographic-bills-of-materials/),
-[IBM Research on CBOMkit](https://research.ibm.com/blog/quantum-safe-cbomkit).*
+These combine well: CycloneDX output from several tools can be merged.

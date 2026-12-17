@@ -15,6 +15,7 @@ from pathlib import PurePath
 
 from lattice.core.models import Confidence, CryptoAsset, Family
 from lattice.detectors.base import Detector, LineIndex, make_snippet
+from lattice.detectors.source import Source
 from lattice.rules.algorithms import lookup
 
 #: hash('algo', ...) / hash_init('algo') / hash_hmac('algo', ...)
@@ -75,6 +76,7 @@ class PHPDetector(Detector):
 
     def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
         lines = content.splitlines()
+        content = Source(content, "php").code  # comments blanked, offsets kept
         index = LineIndex(content)
         seen: set[tuple[int, str, str | None]] = set()
 
@@ -112,10 +114,14 @@ class PHPDetector(Detector):
             if info is None:
                 continue
             if "pbkdf2" in call:
-                yield from emit(m.start(), "PBKDF2", usage_family=Family.KDF)
+                context = Family.KDF
+                yield from emit(m.start(), "PBKDF2", usage_family=context)
             elif "hmac" in call:
-                yield from emit(m.start(), "HMAC", usage_family=Family.MAC)
-            yield from emit(m.start(), info.name, usage_family=Family.HASH)
+                context = Family.MAC
+                yield from emit(m.start(), "HMAC", usage_family=context)
+            else:
+                context = Family.HASH
+            yield from emit(m.start(), info.name, usage_family=context)
 
         for m in _MD5_FUNC.finditer(content):
             yield from emit(m.start(), "MD5", usage_family=Family.HASH)

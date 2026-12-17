@@ -1,167 +1,205 @@
-"""Java detector: JCA/JCE algorithm strings and BouncyCastle awareness.
+"""Java/Kotlin/Scala detector: JCA/JCE, BouncyCastle, JWT libraries and JSSE.
 
-Java crypto is almost entirely selected through string parameters to
-``getInstance`` factories, which regex reads reliably — matches on a string
-literal are MEDIUM confidence (the call is real, but a string cannot prove
-the surrounding context). Transformation strings like
-``"AES/ECB/PKCS5Padding"`` are parsed into algorithm + mode so ECB usage is
-flagged. Key sizes passed later via ``initialize(2048)`` are not bound to
-the algorithm by this detector (documented limitation).
+JCA selects algorithms through string arguments to ``getInstance``. The
+argument is resolved through constants, maps, enums and wrapper methods in the
+same file, and the key size or curve is read from the matching
+``initialize``/``init`` call. Matches are MEDIUM confidence: the call is real,
+but text matching cannot prove the surrounding context.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from pathlib import PurePath
 
 from lattice.core.models import Confidence, CryptoAsset, Family
-from lattice.detectors.base import Detector, LineIndex, make_snippet
-from lattice.rules.algorithms import lookup
+from lattice.detectors.base import Detector, Reporter, rsa_usage
+from lattice.detectors.source import Source
+from lattice.rules.names import Parsed, canonical_curve, parse
 
-#: JCA factory -> the usage family that call site pins
+#: JCA factory -> the usage family that call site pins (None: the name decides)
 _FACTORIES: dict[str, Family | None] = {
-    "Cipher": None,  # family comes from the algorithm itself
+    "Cipher": None,
     "MessageDigest": Family.HASH,
     "KeyPairGenerator": None,
     "KeyGenerator": None,
     "Signature": Family.SIGNATURE,
     "KeyAgreement": Family.KEY_EXCHANGE,
+    "KEM": Family.KEY_EXCHANGE,
     "Mac": Family.MAC,
     "SecretKeyFactory": None,
     "KeyFactory": None,
+    "AlgorithmParameterGenerator": None,
     "SSLContext": Family.PROTOCOL,
 }
-
-_GET_INSTANCE = re.compile(
-    r"\b(" + "|".join(_FACTORIES) + r")\s*\.\s*getInstance\s*\(\s*\"([^\"]+)\""
-)
-
-_SIGNATURE_WITH = re.compile(r"^(?:(?P<hash>[A-Za-z0-9]+)with)?(?P<algorithm>.+)$", re.IGNORECASE)
-_HMAC_NAME = re.compile(r"^Hmac(?P<hash>[A-Za-z0-9-]+)$", re.IGNORECASE)
-_PBKDF2_NAME = re.compile(r"^PBKDF2With", re.IGNORECASE)
+_GET_INSTANCE = re.compile(r"\b(" + "|".join(_FACTORIES) + r")\s*\.\s*getInstance\s*\(")
 _BOUNCYCASTLE_IMPORT = re.compile(r"^\s*import\s+org\.bouncycastle\.", re.MULTILINE)
-
-#: JCA algorithm-name spellings that need help before the synonym map
-_JCA_ALIASES = {
-    "aes_128": "AES-128",
-    "aes_192": "AES-192",
-    "aes_256": "AES-256",
-    "diffiehellman": "DH",
-    "ecies": "ECDH",
-    "eddsa": "EDDSA",
-    "rsassa-pss": "RSA",
-    "arcfour": "RC4",
-    "pbewithmd5anddes": "DES",  # legacy PBE: flags the weakest primitive it uses
-}
+_BC_CLASS = re.compile(
+    r"\b(?:new\s+)?(RSA|AES|DES|DESede|RC4|RC2|Blowfish|IDEA|CAST5|SEED|SM4|Camellia|ChaCha20Poly1305"
+    r"|ChaCha|MD2|MD4|MD5|SHA1|SHA224|SHA256|SHA384|SHA512|SHA3|RIPEMD160|SM3|ECDSA|DSA|Ed25519"
+    r"|Ed448|X25519|X448|ECDH|DH|MLKEM|MLDSA|SLHDSA|Kyber|Dilithium|SPHINCSPlus|LMS|HSS|XMSS)"
+    r"(?:Light|Fast)?(?:Engine|Digest|Signer|KeyPairGenerator|KeyGenerator|Agreement|BasicAgreement"
+    r"|KEMGenerator)\s*\("
+)
+_ENUM_ALGORITHM = re.compile(
+    r"\b(?:SignatureAlgorithm|JWSAlgorithm|JWEAlgorithm|EncryptionMethod|Jwts\.SIG|Jwts\.ENC|Jwts\.KEY"
+    r"|NamedParameterSpec|MLKEMParameterSpec|MLDSAParameterSpec|SLHDSAParameterSpec"
+    r"|KyberParameterSpec|DilithiumParameterSpec)\s*\.\s*(\w+)"
+)
+_AUTH0 = re.compile(r"\bAlgorithm\s*\.\s*(RSA|ECDSA|HMAC)(256|384|512)\s*\(")
+_HELPER_HASH = re.compile(
+    r"\b(?:DigestUtils\s*\.\s*(md2|md5|sha1|sha256|sha384|sha512|sha)(?:Hex|AsHex|Digest\w*)?"
+    r"|Hashing\s*\.\s*(md5|sha1|sha256|sha384|sha512))\s*\("
+)
+_TLS_SETTERS = re.compile(
+    r"\b(setEnabledProtocols|setProtocols|setEnabledCipherSuites|setCipherSuites|setNamedGroups"
+    r"|protocols|ciphers)\s*\("
+)
+_TLS_ENUM = re.compile(r"\bTlsVersion\s*\.\s*(TLS_1_[0-3]|SSL_3_0)\b")
+_STRING = re.compile(r"\"([^\"\n]{2,120})\"")
+_CURVE_SPEC = re.compile(r"\b(?:ECGenParameterSpec|ECNamedCurveTable\.getParameterSpec)\s*\(")
 
 
 class JavaDetector(Detector):
-    """Regex/token detector for Java and Kotlin sources using the JCA."""
+    """Detector for Java, Kotlin and Scala sources using the JCA."""
 
     name = "java"
+    learns_constants = True
 
     def applies_to(self, path: PurePath) -> bool:
         return path.suffix in (".java", ".kt", ".kts", ".scala")
 
     def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
-        lines = content.splitlines()
-        index = LineIndex(content)
-        seen: set[tuple[int, str, str | None]] = set()
+        src = Source(content, shared=self.shared)
+        out = Reporter(path, src.raw_lines, self.name)
+        self._factories(src, out)
+        self._libraries(src, out)
+        self._tls(src, out)
 
-        for match in _GET_INSTANCE.finditer(content):
-            factory = match.group(1)
-            spec = match.group(2)
-            line = index.line_of(match.start())
-            for asset in self._assets_for(path, factory, spec, line, lines):
-                key = (asset.line_number, asset.algorithm, asset.mode)
-                if key not in seen:
-                    seen.add(key)
-                    yield asset
-
-        bc = _BOUNCYCASTLE_IMPORT.search(content)
+        bc = _BOUNCYCASTLE_IMPORT.search(src.code)
         if bc:
-            line = index.line_of(bc.start())
-            yield CryptoAsset(
-                algorithm="BouncyCastle",
-                file_path=str(path),
-                line_number=line,
-                detector=self.name,
-                confidence=Confidence.HIGH,
-                snippet=make_snippet(lines, line),
-                usage_family=Family.LIBRARY,
-                note="crypto provider imported; specific algorithms appear as their own findings",
+            out.library(
+                src.line_of(bc.end() - 1),
+                "BouncyCastle",
+                "crypto provider imported; specific algorithms appear as their own findings",
+            )
+        return out.assets
+
+    # -- JCA ----------------------------------------------------------------
+
+    def _factories(self, src: Source, out: Reporter) -> None:
+        calls = []
+        key_sizes: dict[str, set[int]] = {}
+        for m in _GET_INSTANCE.finditer(src.code):
+            args = src.arguments(m.end() - 1)
+            if not args:
+                continue
+            specs = src.strings(args[0], m.start())
+            size, curve = self._parameters(src, m.start())
+            for spec in specs:
+                for parsed in parse(spec):
+                    calls.append((m, spec, parsed, size, curve, len(specs) > 1))
+                    if m.group(1) == "KeyGenerator" and size:
+                        key_sizes.setdefault(parsed.algorithm, set()).add(size)
+
+        rsa_family, rsa_note = rsa_usage(src.code)
+        for m, spec, parsed, size, curve, ambiguous in calls:
+            factory = m.group(1)
+            family = _FACTORIES[factory] or parsed.family
+            notes = []
+            mode = parsed.mode
+            if factory == "SSLContext" and parsed.family != Family.PROTOCOL:
+                continue
+            if (
+                factory == "Cipher"
+                and "/" not in spec
+                and parsed.algorithm in ("AES", "3DES", "DES")
+            ):
+                mode = "ECB"
+                notes.append("no mode given: the JCA default is ECB")
+            if factory == "Cipher" and size is None:
+                generated = key_sizes.get(parsed.algorithm, set())
+                if len(generated) == 1:
+                    size = next(iter(generated))
+                    notes.append("key size from the KeyGenerator in the same file")
+            if parsed.algorithm == "RSA" and factory in ("KeyPairGenerator", "KeyFactory"):
+                family = family or rsa_family
+                if rsa_note and family == rsa_family:
+                    notes.append(rsa_note)
+            if factory == "KeyPairGenerator" and parsed.algorithm in ("DSA", "ECDSA"):
+                family = Family.SIGNATURE
+            if factory == "KeyFactory" and parsed.algorithm == "ECDSA":
+                family = None
+            algorithm = parsed.algorithm
+            if algorithm == "AES" and size in (128, 192, 256):
+                algorithm = f"AES-{size}"
+            out.add(
+                src.line_of(m.start()),
+                Parsed(
+                    algorithm,
+                    family,
+                    size or parsed.key_size,
+                    curve or parsed.curve,
+                    mode,
+                    parsed.parameter_set,
+                    parsed.digest,
+                    parsed.note,
+                ),
+                note="; ".join(notes),
+                confidence=Confidence.LOW if ambiguous else None,
             )
 
-    def _assets_for(
-        self, path: PurePath, factory: str, spec: str, line: int, lines: list[str]
-    ) -> Iterator[CryptoAsset]:
-        usage = _FACTORIES[factory]
-        snippet = make_snippet(lines, line)
+    def _parameters(self, src: Source, offset: int) -> tuple[int | None, str | None]:
+        """Key size and curve from the generator's ``initialize``/``init`` call."""
+        variable = src.assigned_to(offset)
+        if not variable:
+            return None, None
+        call = re.compile(rf"\b{re.escape(variable)}\s*\.\s*(?:initialize|init)\s*\(").search(
+            src.code, offset
+        )
+        if not call:
+            return None, None
+        args = src.arguments(call.end() - 1)
+        if not args:
+            return None, None
+        size = src.integer(args[0], call.start())
+        if size is not None:
+            return (size, None) if 40 <= size <= 16384 else (None, None)
+        spec = _CURVE_SPEC.search(args[0])
+        if spec:
+            inner = args[0][spec.end() :].rsplit(")", 1)[0]
+            for name in src.strings(inner, call.start()):
+                curve = canonical_curve(name)
+                if curve:
+                    return None, curve
+        return None, None
 
-        def asset(
-            algorithm: str,
-            mode: str | None = None,
-            usage_family: Family | None = usage,
-            note: str = "",
-        ) -> CryptoAsset:
-            return CryptoAsset(
-                algorithm=algorithm,
-                file_path=str(path),
-                line_number=line,
-                detector=self.name,
-                confidence=Confidence.MEDIUM,
-                snippet=snippet,
-                mode=mode,
-                usage_family=usage_family,
-                note=note,
-            )
+    # -- other libraries ----------------------------------------------------
 
-        if factory == "SSLContext":
-            info = lookup(spec)
-            if info is not None:
-                yield asset(info.name, usage_family=Family.PROTOCOL)
-            return
+    def _libraries(self, src: Source, out: Reporter) -> None:
+        for m in _BC_CLASS.finditer(src.tokens):
+            for parsed in parse(m.group(1).replace("SPHINCSPlus", "sphincs")):
+                out.add(src.line_of(m.start()), parsed, note="BouncyCastle lightweight API")
+        for m in _ENUM_ALGORITHM.finditer(src.tokens):
+            for parsed in parse(m.group(1)):
+                out.add(src.line_of(m.start()), parsed)
+        for m in _AUTH0.finditer(src.tokens):
+            family = Family.MAC if m.group(1) == "HMAC" else Family.SIGNATURE
+            out.add(src.line_of(m.start()), m.group(1), family=family, digest=f"SHA-{m.group(2)}")
+        for m in _HELPER_HASH.finditer(src.tokens):
+            for parsed in parse(m.group(1) or m.group(2)):
+                out.add(src.line_of(m.start()), parsed)
 
-        if factory == "Signature":
-            m = _SIGNATURE_WITH.match(spec)
-            algorithm = m.group("algorithm") if m else spec
-            info = lookup(algorithm)
-            if info is not None:
-                yield asset(info.name, usage_family=Family.SIGNATURE)
-            # a SHA-1/MD5 digest inside a signature spec is itself a finding
-            digest = m.group("hash") if m else None
-            digest_info = lookup(digest) if digest else None
-            if digest_info is not None and digest_info.name in ("MD5", "SHA-1"):
-                yield asset(
-                    digest_info.name,
-                    usage_family=Family.HASH,
-                    note=f"digest inside signature spec {spec!r}",
-                )
-            return
-
-        if factory == "Mac":
-            m = _HMAC_NAME.match(spec)
-            if m:
-                yield asset("HMAC")
-                digest_info = lookup(m.group("hash"))
-                if digest_info is not None and digest_info.name in ("MD5", "SHA-1"):
-                    yield asset(
-                        digest_info.name,
-                        usage_family=Family.HASH,
-                        note=f"digest inside MAC spec {spec!r}",
-                    )
-            return
-
-        if factory == "SecretKeyFactory" and _PBKDF2_NAME.match(spec):
-            yield asset("PBKDF2", usage_family=Family.KDF)
-            return
-
-        # Cipher transformations ("AES/ECB/PKCS5Padding") and plain algorithm names
-        parts = spec.split("/")
-        base = parts[0].strip()
-        mode = parts[1].strip().upper() if len(parts) > 1 else None
-        canonical = _JCA_ALIASES.get(base.lower().replace("-", "_"))
-        info = lookup(canonical) if canonical else lookup(base)
-        if info is not None:
-            yield asset(info.name, mode=mode)
+    def _tls(self, src: Source, out: Reporter) -> None:
+        for m in _TLS_ENUM.finditer(src.tokens):
+            name = m.group(1).replace("TLS_1_", "TLSv1.").replace("SSL_3_0", "SSLv3")
+            for parsed in parse(name):
+                out.add(src.line_of(m.start()), parsed)
+        for m in _TLS_SETTERS.finditer(src.code):
+            for argument in src.arguments(m.end() - 1):
+                values = _STRING.findall(argument) or src.strings(argument, m.start())
+                for value in values:
+                    for parsed in parse(value):
+                        if parsed.family in (Family.PROTOCOL, Family.KEY_EXCHANGE):
+                            out.add(src.line_of(m.start()), parsed)

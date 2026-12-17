@@ -1,87 +1,166 @@
-# Command & Configuration Reference
+# Command and configuration reference
 
-## `lattice scan <path>`
+## `lattice scan [path]`
 
 | Option | Values | Default | Meaning |
 |---|---|---|---|
-| `--format` | `cbom` \| `html` \| `sarif` \| `all` | `html` | which report(s) to emit |
-| `--out DIR` | path | `lattice-report/` | output directory |
-| `--fail-on` | `P0`–`P3` | (none) | exit 1 if any non-accepted finding is at/above this priority |
-| `--exclude GLOB` | glob (repeatable) | (none) | extra paths to skip |
-| `--languages LIST` | `py,java,js,go,c,rust,csharp,ruby,php,swift` | all | restrict language detectors (config + deps always run) |
-| `--policy` | `cnsa2` \| `cnsa1` \| `fips140` | (none) | also gate on a compliance profile |
-| `--max-file-bytes N` | positive int | 1000000 | per-file size cap |
-| `--quiet` | flag | | suppress the stdout summary |
-| `-v`, `--verbose` | flag | | emit diagnostic logging to stderr |
+| `--format` | `html`, `cbom`, `sarif`, `md`, `all` | `html` | which reports to write |
+| `--out DIR` | path | `lattice-report/` | output folder |
+| `--fail-on` | `P0` to `P3` | none | exit 1 if a finding is at or above this priority |
+| `--baseline CBOM` | earlier `cbom.json` | none | `--fail-on` then counts only findings that are new since it |
+| `--policy` | `pqc-kex`, `cnsa2`, `cnsa1`, `fips140` | none | exit 1 on violations of a profile |
+| `--mandate` | `nist`, `us-federal` | none | exit 1 if a finding is past its deadline |
+| `--as-of` | `YYYY-MM-DD` | today | the date `--mandate` compares with |
+| `--exclude GLOB` | repeatable | none | paths to skip |
+| `--include-build-output` | flag | off | also scan `dist`, `build` and `target` |
+| `--languages LIST` | `py,java,js,go,c,rust,csharp,ruby,php,swift` | all | limit the language detectors |
+| `--max-file-bytes N` | positive integer | 1000000 | skip larger files |
+| `--quiet` | flag | off | no summary on screen |
+| `-v`, `--verbose` | flag | off | diagnostics on stderr |
 
-Output filenames in `--out`: `cbom.json`, `report.html`, `findings.sarif`.
+Configuration, infrastructure, key, dependency and QKD files are always scanned, whatever
+`--languages` says.
 
-## `lattice diff <baseline.json> <current.json>`
+Files written to `--out`: `report.html`, `cbom.json`, `findings.sarif`, `summary.md`.
 
-Compares two CBOM JSON files and reports cryptographic drift.
+## `lattice plan [path]`
+
+Prints an ordered migration plan: unsafe today, then key establishment, then signatures, then the
+rest. Each step lists locations, the replacement, the deadline and, where there is one, example
+code in the language concerned.
+
+| Option | Values | Default |
+|---|---|---|
+| `--mandate` | `nist`, `us-federal` | `nist` |
+| `--format` | `md`, `json` | `md` |
+| `--out FILE` | path | screen |
+
+The plan suggests; it never edits your code.
+
+## `lattice diff <old.json> <new.json>`
+
+Shows what changed between two CBOMs. Findings accepted in `lattice.toml` are left out.
 
 | Option | Values | Meaning |
 |---|---|---|
-| `--fail-on-new` | `P0`–`P3` | exit 1 if new findings at/above this priority appeared |
-| `--format` | `text` \| `json` | drift output format (default: text) |
-| `--out FILE` | path | write the drift report to a file instead of stdout |
+| `--fail-on-new` | `P0` to `P3` | exit 1 if new findings at or above this priority appeared |
+| `--format` | `text`, `json` | default `text` |
+| `--out FILE` | path | write to a file |
 
-## `lattice rules list` · `lattice version`
+## `lattice trend <cbom.json> ...`
 
-`rules list` prints the entire knowledge base as a table. `version` prints the tool version
-(also embedded in every CBOM and SARIF report).
+Prints a table with one row per CBOM: date, score, post-quantum key-establishment share and counts.
+Keep one CBOM per release or month to show progress.
+
+## `lattice mcp [--root DIR]`
+
+Runs a [Model Context Protocol](https://modelcontextprotocol.io) server on standard input and
+output. Tools: `scan`, `migration_plan`, `check_policy`, `explain_algorithm`. It is read-only, has
+no network access and refuses paths outside `--root` (default: the current folder).
+
+```json
+{ "mcpServers": { "lattice": { "command": "lattice", "args": ["mcp", "--root", "."] } } }
+```
+
+## `lattice rules list` and `lattice version`
+
+`rules list` prints the knowledge base. `version` prints the version.
 
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
-| **0** | success; no gate tripped |
-| **1** | a gate tripped: `--fail-on`, `--policy`, or `diff --fail-on-new` |
-| **2** | usage error: path not found, unknown language, invalid argument, unreadable CBOM |
+| 0 | finished, no gate failed |
+| 1 | a gate failed: `--fail-on`, `--policy`, `--mandate` or `--fail-on-new` |
+| 2 | wrong usage: missing path, invalid option, unreadable CBOM |
+
+## Deadlines
+
+| Schedule | Key establishment | Signatures |
+|---|---|---|
+| `nist` | 2035-12-31 | 2035-12-31 |
+| `us-federal` | 2030-12-31 | 2031-12-31 |
+
+Source for both: NIST IR 8547 (October 2026), which also states the dates that Executive Order
+14412 and OMB M-26-15 set for US federal high value assets and high impact systems. NIST
+*deprecates* the same algorithms after 2030, five years before disallowing them. SHA-1, SHA-224
+and 3DES end after 2030 in both schedules. Findings that are unsafe today show `now`.
+
+Without `--mandate`, reports quote the `nist` dates and nothing is gated on them.
+
+## Policies
+
+| Key | Checks |
+|---|---|
+| `pqc-kex` | nothing establishes keys or encrypts with quantum-vulnerable public-key cryptography; ML-KEM and hybrids pass |
+| `cnsa2` | NSA CNSA 2.0: AES-256, SHA-384/512, ML-KEM-1024, ML-DSA-87, LMS/XMSS |
+| `cnsa1` | NSA CNSA 1.0, pre-quantum: P-384, RSA and DH of at least 3072 bits |
+| `fips140` | illustrative list of FIPS-approved algorithms |
+
+Sizes, curves and parameter sets are checked where the source names them. A pass is not a
+certificate of compliance.
+
+### Quantum key distribution (QKD)
+
+Lattice lists clients of the ETSI GS QKD 014 key-delivery interface as inventory. They get no
+priority and do not count as post-quantum key establishment, because the requirement is met with
+ML-KEM, not with QKD.
 
 ## `lattice.toml`
 
-Placed at the **scan root**, this file holds two optional sections.
-
-### `[[accept]]` — accepted-risk entries
-
-Matching findings stay in every report (marked, with the reason) but leave the `--fail-on`
-gate and the readiness score.
+Read from the folder being scanned.
 
 ```toml
 [[accept]]
-algorithm = "MD5"                                  # required (canonical name or synonym)
-path = "legacy/cache/**"                            # optional glob (default "*")
-reason = "content-addressing hash, not security; TICKET-123"   # required
-expires = 2027-01-01                                # optional; after it, the finding is active again
-```
+algorithm = "MD5"                     # required: name or synonym
+path = "legacy/cache/**"              # optional glob, default everything
+reason = "cache key; TICKET-123"      # required
+expires = 2027-06-01                  # optional; afterwards the finding counts again
 
-A missing `reason` rejects the entry (with a warning); an expired entry re-activates the
-finding; a malformed file accepts nothing (fails safe).
-
-### `[scan]` — scan defaults
-
-CLI flags override these; these override the built-in defaults.
-
-```toml
-[scan]
-exclude = ["build/**", "vendor/**"]
-languages = ["py", "go", "rust"]
+[scan]                                # defaults; command-line options win
+exclude = ["third_party/**"]
+languages = ["py", "go"]
 fail_on = "P0"
 max_file_bytes = 2000000
 ```
 
-## CI patterns
+An accepted finding stays in every report, marked with its reason, but leaves the gates and the
+score. An entry without a reason is rejected with a warning. A malformed file accepts nothing.
+
+## GitHub Action
+
+```yaml
+- uses: actions/checkout@v4
+- uses: mk12002/Lattice@v0.5.0
+  with:
+    fail-on: P0
+```
+
+| Input | Default | Meaning |
+|---|---|---|
+| `path` | `.` | folder to scan |
+| `fail-on` | none | `P0` to `P3` |
+| `new-only` | `true` | on pull requests, count only findings the change introduces |
+| `policy` | none | as `--policy` |
+| `mandate` | none | as `--mandate` |
+| `comment` | `false` | keep one summary comment on the pull request; needs `pull-requests: write` |
+| `upload-sarif` | `false` | send to code scanning; needs `security-events: write` |
+| `output-dir` | `lattice-report` | where reports go |
+| `token` | workflow token | used for the comment |
+
+Output: `report-dir`. The summary always appears on the job page. Pull requests from forks get a
+read-only token, so the comment is skipped there with a warning; the gate still works.
+
+## Other CI systems
 
 ```bash
-# strict: fail if any P0 exists
-lattice scan . --fail-on P0
-
-# drift: fail only on NEW P0 (adoptable mid-migration)
-lattice scan main-checkout --format cbom --out base
-lattice scan . --format cbom --out cur
-lattice diff base/cbom.json cur/cbom.json --fail-on-new P0
-
-# compliance tracking
-lattice scan . --policy cnsa2
+lattice scan base-checkout --format cbom --out base
+lattice scan . --format all --baseline base/cbom.json --fail-on P0
 ```
+
+`summary.md` is written for posting as a comment.
+
+## CBOM contents
+
+CycloneDX 1.6 JSON. Validated against the official 1.6 and 1.7 schemas. Extra facts are in
+properties named `lattice:*`, such as `lattice:priority` and `lattice:deadline`.

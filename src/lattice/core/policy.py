@@ -1,22 +1,23 @@
 """Policy packs: evaluate a scan against a named compliance profile.
 
-v0.2 ships one profile, ``cnsa2`` — the NSA Commercial National Security
-Algorithm Suite 2.0 (referenced by name; parameter-set requirements are
-noted where static analysis cannot verify them). A policy violation is not
-a new severity judgment: it says "this algorithm is not in the profile's
-allowed set", nothing more.
+A policy violation is not a new severity judgment: it says "this is not in the
+profile's allowed set", nothing more. Each profile has an algorithm allowlist
+and may add a rule about parameters (``ML-KEM-1024``, ``P-384``, key sizes).
+A parameter the scan could not determine is never counted as a violation; the
+caveat printed with every result says so.
 
-Policies deliberately evaluate only algorithm findings in the primitive
-families the profile actually specifies (ciphers, hashes, signatures, key
-establishment). Library inventory, MACs/KDFs built on approved hashes, and
-unparseable material are out of scope — flagging them would overclaim.
+Profiles judge only the primitive families they actually specify. Library
+inventory and unparseable material are out of scope: flagging them would
+overclaim.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from lattice.core.models import Family, Finding
+from lattice.core.models import CryptoAsset, Family, Finding
+from lattice.core.severity import weak_parameters
 from lattice.rules.algorithms import lookup
 
 #: default families a policy judges (effective family, i.e. usage context wins)
@@ -54,6 +55,25 @@ class Policy:
     allowed: frozenset[str]
     caveat: str
     families: frozenset[Family] = _DEFAULT_POLICY_FAMILIES
+    #: what is wrong with an allowed algorithm's parameters, or None
+    parameters: Callable[[CryptoAsset], str | None] = lambda asset: None
+    #: replaces the allowlist when the profile is about exposure, not a list
+    rule: Callable[[Finding], str | None] | None = None
+
+    def judge(self, finding: Finding) -> str | None:
+        """Why this finding violates the profile, or None."""
+        if self.rule is not None:
+            return self.rule(finding)
+        asset = finding.asset
+        family = asset.usage_family
+        if family is None:
+            info = lookup(asset.algorithm)
+            family = info.family if info else None
+        if family not in self.families:
+            return None
+        if asset.algorithm not in self.allowed:
+            return f"is not in the {self.name} algorithm set"
+        return self.parameters(asset)
 
     def evaluate(self, findings: list[Finding]) -> list[PolicyViolation]:
         """Violations, in the findings' (already deterministic) order."""
@@ -61,54 +81,64 @@ class Policy:
         for finding in findings:
             if finding.accepted_reason is not None:
                 continue  # consciously accepted risks are gated by lattice.toml
-            family = finding.asset.usage_family
-            if family is None:
-                info = lookup(finding.asset.algorithm)
-                family = info.family if info else None
-            if family not in self.families:
-                continue
-            if finding.asset.algorithm in self.allowed:
-                continue
-            violations.append(
-                PolicyViolation(
-                    finding=finding,
-                    message=(
-                        f"{finding.asset.algorithm} at "
-                        f"{finding.asset.file_path}:{finding.asset.line_number} "
-                        f"is not in the {self.name} algorithm set"
-                    ),
-                )
-            )
+            problem = self.judge(finding)
+            if problem:
+                asset = finding.asset
+                name = asset.parameter_set or asset.algorithm
+                message = f"{name} at {asset.file_path}:{asset.line_number} {problem}"
+                violations.append(PolicyViolation(finding=finding, message=message))
         return violations
 
 
-#: CNSA 2.0 (NSA, for National Security Systems): AES-256, SHA-384/SHA-512,
-#: ML-KEM (FIPS 203), ML-DSA (FIPS 204), and hash-based signatures. Lattice
-#: cannot statically verify parameter sets (ML-KEM-1024 / ML-DSA-87), which
-#: the caveat states in every policy report.
+def _cnsa2_parameters(asset: CryptoAsset) -> str | None:
+    required = {"ML-KEM": "ML-KEM-1024", "ML-DSA": "ML-DSA-87"}.get(asset.algorithm)
+    if required and asset.parameter_set and asset.parameter_set != required:
+        return f"is below the CNSA 2.0 parameter set ({required})"
+    return None
+
+
+def _cnsa1_parameters(asset: CryptoAsset) -> str | None:
+    if asset.curve and asset.curve != "P-384":
+        return f"uses curve {asset.curve}; CNSA 1.0 requires P-384"
+    if asset.algorithm in ("RSA", "DH") and asset.key_size and asset.key_size < 3072:
+        return f"is {asset.key_size}-bit; CNSA 1.0 requires at least 3072"
+    return None
+
+
+def _fips_parameters(asset: CryptoAsset) -> str | None:
+    weak = weak_parameters(asset)
+    if weak:
+        return f"({weak}) is below the 112-bit security floor"
+    if asset.algorithm == "ECDH" and asset.curve in ("X25519", "X448"):
+        return f"uses {asset.curve}, which is not an approved key-agreement curve"
+    return None
+
+
+def _quantum_vulnerable_kex(finding: Finding) -> str | None:
+    if finding.assessment.hndl_relevant:
+        return "establishes keys or encrypts with quantum-vulnerable public-key cryptography"
+    return None
+
+
+#: CNSA 2.0 (NSA, for National Security Systems).
 CNSA2 = Policy(
     name="CNSA 2.0",
     description=(
         "NSA Commercial National Security Algorithm Suite 2.0 allowed set: "
-        "AES-256, SHA-384/SHA-512, ML-KEM, ML-DSA, and stateful/stateless "
-        "hash-based signatures"
+        "AES-256, SHA-384/SHA-512, ML-KEM-1024, ML-DSA-87, and LMS/XMSS "
+        "for firmware signing"
     ),
-    allowed=frozenset({"AES-256", "SHA-384", "SHA-512", "ML-KEM", "ML-DSA", "SLH-DSA"}),
+    allowed=frozenset({"AES-256", "SHA-384", "SHA-512", "ML-KEM", "ML-DSA", "LMS", "XMSS"}),
+    parameters=_cnsa2_parameters,
     caveat=(
-        "Parameter sets (e.g. ML-KEM-1024, ML-DSA-87) and correct usage are "
-        "not statically verifiable; an empty violation list means the "
-        "detected algorithms are in the suite, not that the system is "
-        "certified compliant."
+        "Parameter sets are checked where the source names them (ML-KEM-1024, "
+        "ML-DSA-87); the rest and correct usage are not verifiable statically. "
+        "An empty violation list is not a compliance certificate."
     ),
 )
 
-#: CNSA 1.0 — the pre-quantum NSA suite (still in force for many systems until
-#: the CNSA 2.0 transition completes). Classical algorithms only: AES-256,
-#: SHA-384, and ECC at P-384 / RSA-3072. Note this suite is *not* quantum-safe
-#: by construction — it predates the PQC standards — so an all-CNSA-1.0 codebase
-#: still carries harvest-now-decrypt-later exposure (which the severity model
-#: flags independently). Parameter sets (P-384, RSA-3072) are not statically
-#: verifiable.
+#: CNSA 1.0: the pre-quantum NSA suite. Not quantum-safe by construction, so an
+#: all-CNSA-1.0 codebase still carries harvest-now-decrypt-later exposure.
 CNSA1 = Policy(
     name="CNSA 1.0",
     description=(
@@ -116,24 +146,22 @@ CNSA1 = Policy(
         "AES-256, SHA-384, ECDH/ECDSA at P-384, RSA-3072, DH-3072"
     ),
     allowed=frozenset({"AES-256", "SHA-384", "ECDH", "ECDSA", "RSA", "DH"}),
+    parameters=_cnsa1_parameters,
     caveat=(
         "CNSA 1.0 is pre-quantum: compliance here does NOT mean quantum-safe "
-        "(the suite's ECC/RSA are Shor-broken — see the severity findings). "
-        "Parameter sets (P-384, RSA-3072) and correct usage are not statically "
-        "verifiable."
+        "(the suite's ECC/RSA are Shor-broken, see the severity findings). "
+        "Curves and key sizes are checked where the source names them."
     ),
 )
 
-#: FIPS 140 approved algorithms (illustrative, not exhaustive): the primitives a
-#: FIPS 140-validated module may use. Broader than CNSA — permits AES at all
-#: sizes, the SHA-2/SHA-3 families, HMAC, and approved public-key/PQC schemes.
-#: Governs ciphers/hashes/signatures/key-exchange *and* MACs.
+#: FIPS 140 approved algorithms (illustrative, not exhaustive).
 FIPS140 = Policy(
     name="FIPS 140 (approved algorithms)",
     description=(
         "Illustrative FIPS 140 approved-algorithm allowlist: AES (128/192/256), "
-        "SHA-2/SHA-3 families, HMAC, RSA/ECDSA/EdDSA/DSA, DH/ECDH, ML-KEM/ML-DSA/SLH-DSA. "
-        "Excludes MD5, SHA-1, DES, RC4, 3DES, Blowfish, RC2."
+        "SHA-2/SHA-3 families, HMAC/CMAC, RSA/ECDSA/EdDSA, DH/ECDH on NIST curves, "
+        "ML-KEM/ML-DSA/SLH-DSA, LMS/XMSS, and hybrids containing ML-KEM. "
+        "Excludes MD5, SHA-1, DES, RC4, 3DES, Blowfish, RC2, ChaCha20."
     ),
     allowed=frozenset(
         {
@@ -141,11 +169,13 @@ FIPS140 = Policy(
             "AES-128",
             "AES-192",
             "AES-256",
+            "SHA-224",
             "SHA-256",
             "SHA-384",
             "SHA-512",
             "SHA-3",
             "HMAC",
+            "CMAC",
             "RSA",
             "ECDSA",
             "EDDSA",
@@ -155,24 +185,43 @@ FIPS140 = Policy(
             "ML-KEM",
             "ML-DSA",
             "SLH-DSA",
+            "LMS",
+            "XMSS",
+            "X25519MLKEM768",
+            "SecP256r1MLKEM768",
+            "SecP384r1MLKEM1024",
         }
     ),
+    parameters=_fips_parameters,
     caveat=(
-        "Illustrative allowlist of approved *algorithms* only — it is not a FIPS "
+        "Illustrative allowlist of approved *algorithms* only. It is not a FIPS "
         "140 validation, which requires a certified module, approved modes, and "
         "correct usage that static analysis cannot verify. Approved algorithms "
         "like RSA/ECDSA are still Shor-broken (see severity findings)."
     ),
-    families=frozenset(
-        {
-            Family.SYMMETRIC_CIPHER,
-            Family.ASYMMETRIC_CIPHER,
-            Family.SIGNATURE,
-            Family.KEY_EXCHANGE,
-            Family.HASH,
-            Family.MAC,
-        }
+    families=_DEFAULT_POLICY_FAMILIES | {Family.MAC},
+)
+
+#: Post-quantum key establishment: the part of the migration with the earliest
+#: deadlines, because recorded traffic can be decrypted later.
+PQC_KEX = Policy(
+    name="post-quantum key establishment",
+    description=(
+        "No quantum-vulnerable key exchange, key transport or public-key encryption "
+        "(RSA, DH, ECDH, X25519 alone). ML-KEM and hybrids such as X25519MLKEM768 pass; "
+        "signatures are out of scope"
+    ),
+    allowed=frozenset(),
+    rule=_quantum_vulnerable_kex,
+    caveat=(
+        "Covers key establishment visible in source and configuration. Groups that a "
+        "TLS library negotiates by default are not visible to a static scan."
     ),
 )
 
-POLICIES: dict[str, Policy] = {"cnsa2": CNSA2, "cnsa1": CNSA1, "fips140": FIPS140}
+POLICIES: dict[str, Policy] = {
+    "cnsa2": CNSA2,
+    "cnsa1": CNSA1,
+    "fips140": FIPS140,
+    "pqc-kex": PQC_KEX,
+}

@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lattice-scanner"
-version = "0.4.0"
+version = "0.5.0"
 description = "Crypto-agility and post-quantum-readiness scanner: builds a CBOM, grades quantum/classical risk, and emits a migration roadmap."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Lattice contributors" }]
-keywords = ["cryptography", "post-quantum", "cbom", "security", "static-analysis", "sbom"]
+keywords = ["cryptography", "post-quantum", "cbom", "pqc", "ml-kem", "security", "static-analysis", "sbom"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
@@ -19,6 +19,7 @@ classifiers = [
     "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Security",
     "Topic :: Software Development :: Quality Assurance",
 ]
@@ -48,6 +49,8 @@ docs = [
 lattice = "lattice.cli:main"
 
 [project.urls]
+Documentation = "https://mk12002.github.io/Lattice/"
+Changelog = "https://github.com/mk12002/Lattice/blob/main/CHANGELOG.md"
 Homepage = "https://github.com/mk12002/Lattice"
 Repository = "https://github.com/mk12002/Lattice"
 Issues = "https://github.com/mk12002/Lattice/issues"

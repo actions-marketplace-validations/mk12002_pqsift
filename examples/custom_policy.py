@@ -35,8 +35,8 @@ ORG_BASELINE = Policy(
         }
     ),
     caveat=(
-        "Permits classical EdDSA during migration; checks algorithm names only, "
-        "not parameters or usage. Not a compliance certification."
+        "Permits classical EdDSA during migration; checks algorithm names only "
+        "(add ``parameters`` to check sizes), not usage. Not a compliance certification."
     ),
 )
 

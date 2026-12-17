@@ -5,7 +5,7 @@
 // - the insecure legacy digest    -> MD5, P0 classically broken
 // - the X25519 key agreement       -> ECDH, P0 quantum-broken + HNDL
 // - the P-256 signing key          -> ECDSA, P1 quantum-broken signature
-// - the AES-GCM seal               -> AES + GCM, P2 (key size not determinable)
+// - the AES-GCM seal               -> AES + GCM, compliant (key size not determinable)
 // - the ChaCha-Poly seal           -> CHACHA20, compliant
 
 import CryptoKit
@@ -25,7 +25,7 @@ func signingKey() {
 }
 
 func modernSeal(_ data: Data, _ key: SymmetricKey) throws -> Data {
-    return try AES.GCM.seal(data, using: key).combined!   // KNOWN: AES + GCM, P2
+    return try AES.GCM.seal(data, using: key).combined!   // KNOWN: AES + GCM, compliant
 }
 
 func streamSeal(_ data: Data, _ key: SymmetricKey) throws -> Data {

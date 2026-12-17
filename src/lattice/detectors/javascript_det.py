@@ -1,54 +1,65 @@
-"""JavaScript/TypeScript detector: node:crypto, WebCrypto, and crypto libraries.
+"""JavaScript/TypeScript detector: node:crypto, WebCrypto, JOSE and crypto libraries.
 
-Regex-based (MEDIUM confidence): JS is too dynamic for cheap AST certainty,
-and algorithm choices live in string literals anyway. OpenSSL-style triples
-(``aes-128-ecb``) from ``createCipheriv`` are parsed into algorithm + key
-size + mode. Algorithm names built at runtime are invisible (documented
-limitation).
+Calls are read with balanced arguments, so option objects may span lines, and
+names are resolved through constants, object entries and wrapper functions in
+the same file. MEDIUM confidence: JavaScript is too dynamic for certainty.
+Algorithm names built at runtime stay invisible (documented limitation).
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from pathlib import PurePath
 
 from lattice.core.models import Confidence, CryptoAsset, Family
-from lattice.detectors.base import Detector, make_snippet
-from lattice.rules.algorithms import lookup
+from lattice.detectors.base import Detector, Reporter, rsa_usage
+from lattice.detectors.source import Source
+from lattice.rules.names import Parsed, canonical_curve, parse
 
-_CREATE_HASH = re.compile(r"\bcreate(?:Hash|Hmac)\s*\(\s*[\"']([A-Za-z0-9_-]+)[\"']")
-_CREATE_CIPHER = re.compile(
-    r"\bcreate(?:Cipheriv|Decipheriv|Cipher|Decipher)\s*\(\s*[\"']([A-Za-z0-9-]+)[\"']"
+_NODE_CALL = re.compile(
+    r"(?<![\w$])(createHash|createHmac|createCipheriv|createDecipheriv|createCipher|createDecipher"
+    r"|createSign|createVerify|createECDH|getDiffieHellman|createDiffieHellmanGroup"
+    r"|createDiffieHellman|generateKeyPairSync|generateKeyPair|generateKeySync|generateKey"
+    r"|pbkdf2Sync|pbkdf2|scryptSync|scrypt|hkdfSync|hkdf)\s*\("
 )
-_CREATE_SIGN = re.compile(r"\bcreate(?:Sign|Verify)\s*\(\s*[\"']([A-Za-z0-9-]+)[\"']")
-_GENERATE_KEYPAIR = re.compile(r"\bgenerateKeyPair(?:Sync)?\s*\(\s*[\"']([a-zA-Z0-9-]+)[\"']")
-_MODULUS_LENGTH = re.compile(r"\bmodulusLength\s*:\s*(\d+)")
-_NAMED_CURVE = re.compile(r"\bnamedCurve\s*:\s*[\"']([A-Za-z0-9-]+)[\"']")
-_SUBTLE_NAME = re.compile(
-    r"\bsubtle\s*\.\s*(?:encrypt|decrypt|sign|verify|generateKey|deriveKey|deriveBits|digest|importKey|wrapKey|unwrapKey)\b"
+_SUBTLE = re.compile(
+    r"\bsubtle\s*\.\s*(encrypt|decrypt|sign|verify|generateKey|deriveKey|deriveBits|digest"
+    r"|importKey|wrapKey|unwrapKey|encapsulateKey|encapsulateBits|decapsulateKey|decapsulateBits)"
+    r"\s*\("
 )
-_ALGO_NAME_PROP = re.compile(r"\bname\s*:\s*[\"']([A-Za-z0-9-]+)[\"']")
-_DIGEST_STRING = re.compile(r"[\"'](SHA-1|SHA-256|SHA-384|SHA-512)[\"']")
-_PBKDF2_CALL = re.compile(r"\bpbkdf2(?:Sync)?\s*\(")
-_SCRYPT_CALL = re.compile(r"\bscrypt(?:Sync)?\s*\(")
-_IMPORT = re.compile(r"(?:require\s*\(\s*[\"']([^\"']+)[\"']\s*\)|from\s+[\"']([^\"']+)[\"'])")
 
-#: OpenSSL cipher string -> (canonical, key bits, needs mode parse)
-_CIPHER_TRIPLE = re.compile(r"^(aes|aria|camellia)-(\d+)-([a-z0-9]+)$")
-_CIPHER_FLAT = {
-    "des-ede3": ("3DES", None),
-    "des-ede3-cbc": ("3DES", "CBC"),
-    "des-ede-cbc": ("3DES", "CBC"),
-    "des-cbc": ("DES", "CBC"),
-    "des-ecb": ("DES", "ECB"),
-    "des": ("DES", None),
-    "rc4": ("RC4", None),
-    "bf-cbc": ("BLOWFISH", "CBC"),
-    "bf-ecb": ("BLOWFISH", "ECB"),
-    "chacha20": ("CHACHA20", None),
-    "chacha20-poly1305": ("CHACHA20", None),
-}
+
+def _property(name: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<![\w$]){name}[\"']?\s*:\s*([^,}}\n]+)")
+
+
+_NAME = _property("name")
+_MODULUS = _property("modulusLength")
+_CURVE = _property("namedCurve")
+_LENGTH = _property("length")
+_HASH = _property("hash")
+_JOSE = re.compile(
+    r"(?<![\w$])[\"']?(?:alg|algorithms?|keyManagementAlgorithms|contentEncryptionAlgorithms|enc)"
+    r"[\"']?\s*:\s*(\[[^\]]*\]|[\"'][^\"'\n]+[\"'])"
+)
+_STRING = re.compile(r"[\"'`]([^\"'`\n]+)[\"'`]")
+_IMPORT = re.compile(
+    r"(?:\brequire\s*\(\s*[\"']([^\"']+)[\"']\s*\)|\bfrom\s+[\"']([^\"']+)[\"']"
+    r"|\bimport\s*\(?\s*[\"']([^\"']+)[\"'])"
+)
+_CRYPTOJS = re.compile(
+    r"\bCryptoJS\s*\.\s*(MD5|SHA1|SHA224|SHA256|SHA384|SHA512|SHA3|RIPEMD160|AES|DES|TripleDES"
+    r"|RC4|Rabbit|PBKDF2|HmacMD5|HmacSHA1|HmacSHA256|HmacSHA384|HmacSHA512)\b"
+)
+_FORGE = re.compile(r"\bforge\s*\.\s*(?:md\s*\.\s*(\w+)|pki\s*\.\s*(rsa)\s*\.\s*generateKeyPair)\b")
+_NOBLE_PQ = re.compile(r"\b(ml_kem\d+|ml_dsa\d+|slh_dsa_\w+)\b")
+_ELLIPTIC = re.compile(r"\bnew\s+(?:elliptic\s*\.\s*)?(?:EC|ec|EdDSA|eddsa)\s*\(\s*[\"'](\w+)[\"']")
+_NODE_RSA = re.compile(r"\bnew\s+NodeRSA\s*\(")
+_TLS_OPTION = re.compile(
+    r"(?<![\w$])[\"']?(minVersion|maxVersion|secureProtocol|ciphers|ecdhCurve|groups|sigalgs)"
+    r"[\"']?\s*:\s*[\"'`]([^\"'`\n]+)[\"'`]"
+)
 
 #: package name -> canonical algorithm (None = inventory as a library)
 _CRYPTO_PACKAGES: dict[str, str | None] = {
@@ -60,6 +71,15 @@ _CRYPTO_PACKAGES: dict[str, str | None] = {
     "libsodium-wrappers": None,
     "openpgp": None,
     "jose": None,
+    "jsonwebtoken": None,
+    "node-rsa": None,
+    "@noble/curves": None,
+    "@noble/hashes": None,
+    "@noble/ciphers": None,
+    "@noble/post-quantum": None,
+    "mlkem": "ML-KEM",
+    "crystals-kyber": "ML-KEM",
+    "crystals-kyber-js": "ML-KEM",
     "bcrypt": "BCRYPT",
     "bcryptjs": "BCRYPT",
     "argon2": "ARGON2",
@@ -68,167 +88,234 @@ _CRYPTO_PACKAGES: dict[str, str | None] = {
     "sha1": "SHA-1",
 }
 
-#: WebCrypto algorithm names -> (canonical, usage family, mode)
+#: WebCrypto names the shared parser cannot read on its own
 _WEBCRYPTO = {
-    "rsa-oaep": ("RSA", Family.ASYMMETRIC_CIPHER, None),
-    "rsassa-pkcs1-v1_5": ("RSA", Family.SIGNATURE, None),
-    "rsa-pss": ("RSA", Family.SIGNATURE, None),
-    "ecdsa": ("ECDSA", Family.SIGNATURE, None),
-    "ecdh": ("ECDH", Family.KEY_EXCHANGE, None),
-    "ed25519": ("EDDSA", Family.SIGNATURE, None),
-    "x25519": ("ECDH", Family.KEY_EXCHANGE, None),
-    "aes-gcm": ("AES", Family.SYMMETRIC_CIPHER, "GCM"),
-    "aes-cbc": ("AES", Family.SYMMETRIC_CIPHER, "CBC"),
-    "aes-ctr": ("AES", Family.SYMMETRIC_CIPHER, "CTR"),
-    "aes-kw": ("AES", Family.SYMMETRIC_CIPHER, "KW"),
-    "hmac": ("HMAC", Family.MAC, None),
-    "sha-1": ("SHA-1", Family.HASH, None),
-    "sha-256": ("SHA-256", Family.HASH, None),
-    "sha-384": ("SHA-384", Family.HASH, None),
-    "sha-512": ("SHA-512", Family.HASH, None),
+    "rsassa-pkcs1-v1_5": Parsed("RSA", Family.SIGNATURE),
+    "aes-gcm": Parsed("AES", mode="GCM"),
+    "aes-cbc": Parsed("AES", mode="CBC"),
+    "aes-ctr": Parsed("AES", mode="CTR"),
+    "aes-kw": Parsed("AES", mode="KW"),
 }
 
 
 class JavaScriptDetector(Detector):
-    """Regex detector for JavaScript and TypeScript sources."""
+    """Detector for JavaScript and TypeScript sources."""
 
     name = "javascript"
+    learns_constants = True
 
     def applies_to(self, path: PurePath) -> bool:
         return path.suffix in (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts")
 
     def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
-        lines = content.splitlines()
-        seen: set[tuple[int, str, str | None]] = set()
+        src = Source(content, shared=self.shared)
+        out = Reporter(path, src.raw_lines, self.name)
+        for m in _NODE_CALL.finditer(src.code):
+            self._node_call(src, out, m)
+        for m in _SUBTLE.finditer(src.code):
+            self._subtle(src, out, m)
+        self._tokens(src, out)
+        self._imports(src, out)
+        return out.assets
 
-        def emit(
-            line: int,
-            algorithm: str,
-            *,
-            key_size: int | None = None,
-            curve: str | None = None,
-            mode: str | None = None,
-            usage_family: Family | None = None,
-            confidence: Confidence = Confidence.MEDIUM,
-            note: str = "",
-        ) -> Iterator[CryptoAsset]:
-            key = (line, algorithm, mode)
-            if key in seen:
-                return
-            seen.add(key)
-            yield CryptoAsset(
-                algorithm=algorithm,
-                file_path=str(path),
-                line_number=line,
-                detector=self.name,
+    # -- node:crypto --------------------------------------------------------
+
+    def _node_call(self, src: Source, out: Reporter, m: re.Match[str]) -> None:
+        function = m.group(1)
+        line = src.line_of(m.start())
+        args = src.arguments(m.end() - 1)
+        if function.startswith("scrypt"):
+            out.add(line, "SCRYPT", family=Family.KDF)
+            return
+        if function.startswith("pbkdf2"):
+            digest = None
+            for name in src.strings(args[4], m.start()) if len(args) > 4 else []:
+                for parsed in parse(name):
+                    digest = parsed.parameter_set or parsed.algorithm
+            out.add(line, "PBKDF2", family=Family.KDF, digest=digest)
+            return
+        if not args:
+            return
+        if function == "createDiffieHellman":
+            bits = src.integer(args[0], m.start())
+            out.add(line, "DH", family=Family.KEY_EXCHANGE, key_size=bits)
+            return
+        names = src.strings(args[0], m.start())
+        confidence = Confidence.LOW if len(names) > 1 else None
+        for name in names:
+            for parsed in parse(name):
+                self._named(src, out, m, parsed, args, confidence)
+
+    def _named(
+        self,
+        src: Source,
+        out: Reporter,
+        m: re.Match[str],
+        parsed: Parsed,
+        args: list[str],
+        confidence: Confidence | None,
+    ) -> None:
+        function = m.group(1)
+        line = src.line_of(m.start())
+        digest = parsed.parameter_set or parsed.algorithm
+        if function == "createHmac":
+            if parsed.family == Family.HASH:
+                out.add(line, "HMAC", family=Family.MAC, digest=digest, confidence=confidence)
+        elif function.startswith("hkdf"):
+            if parsed.family == Family.HASH:
+                out.add(line, "HKDF", family=Family.KDF, digest=digest, confidence=confidence)
+        elif function in ("createSign", "createVerify"):
+            note = ""
+            if parsed.family == Family.HASH:
+                note = "digest for a signature; key algorithm determined at runtime"
+            out.add(line, parsed, note=note, confidence=confidence)
+        elif function == "createECDH":
+            out.add(
+                line,
+                "ECDH",
+                family=Family.KEY_EXCHANGE,
+                curve=parsed.curve,
                 confidence=confidence,
-                snippet=make_snippet(lines, line),
-                key_size=key_size,
-                curve=curve,
-                mode=mode,
-                usage_family=usage_family,
-                note=note,
             )
+        elif function.startswith("generateKey"):
+            options = " ".join(args[1:])
+            size = self._option(src, _MODULUS, options, m.start())
+            family, note = parsed.family, ""
+            if parsed.algorithm == "RSA" and family is None:
+                family, note = rsa_usage(src.code)
+            if parsed.algorithm == "AES":
+                size = self._option(src, _LENGTH, options, m.start())
+                if size in (128, 192, 256):
+                    parsed = Parsed(f"AES-{size}")
+            out.add(
+                line,
+                parsed,
+                family=family,
+                key_size=size,
+                curve=self._curve(src, options, m.start()),
+                note=note,
+                confidence=confidence,
+            )
+        else:
+            out.add(line, parsed, confidence=confidence)
 
-        for i, line_text in enumerate(lines, start=1):
-            for m in _CREATE_HASH.finditer(line_text):
-                info = lookup(m.group(1))
-                if info is not None:
-                    yield from emit(i, info.name, usage_family=Family.HASH)
+    @staticmethod
+    def _option(src: Source, pattern: re.Pattern[str], text: str, offset: int) -> int | None:
+        m = pattern.search(text)
+        return src.integer(m.group(1), offset) if m else None
 
-            for m in _CREATE_CIPHER.finditer(line_text):
-                yield from self._cipher_assets(emit, i, m.group(1))
+    @staticmethod
+    def _curve(src: Source, text: str, offset: int) -> str | None:
+        m = _CURVE.search(text)
+        curves = [canonical_curve(v) for v in src.strings(m.group(1), offset)] if m else []
+        return curves[0] if len(curves) == 1 else None
 
-            for m in _CREATE_SIGN.finditer(line_text):
-                spec = m.group(1)  # e.g. "RSA-SHA256", or just "sha256"
-                base = spec.split("-")[0]
-                info = lookup(base)
-                if info is not None:
-                    if info.family == Family.HASH:
-                        # createSign('sha256'): only the digest is named; the key
-                        # algorithm is chosen at runtime by the key object.
-                        yield from emit(
-                            i,
-                            info.name,
-                            usage_family=Family.HASH,
-                            note="digest for a signature; key algorithm determined at runtime",
-                        )
-                    else:
-                        yield from emit(i, info.name, usage_family=Family.SIGNATURE)
+    # -- WebCrypto ----------------------------------------------------------
 
-            for m in _GENERATE_KEYPAIR.finditer(line_text):
-                kind = m.group(1).lower()
-                key_size = None
-                curve = None
-                mlen = _MODULUS_LENGTH.search(line_text)
-                if mlen:
-                    key_size = int(mlen.group(1))
-                ncurve = _NAMED_CURVE.search(line_text)
-                if ncurve:
-                    curve = ncurve.group(1)
-                mapped = {
-                    "rsa": ("RSA", None),
-                    "rsa-pss": ("RSA", Family.SIGNATURE),
-                    "dsa": ("DSA", Family.SIGNATURE),
-                    "ec": ("ECDSA", None),
-                    "ed25519": ("EDDSA", Family.SIGNATURE),
-                    "ed448": ("EDDSA", Family.SIGNATURE),
-                    "x25519": ("ECDH", Family.KEY_EXCHANGE),
-                    "x448": ("ECDH", Family.KEY_EXCHANGE),
-                    "dh": ("DH", Family.KEY_EXCHANGE),
-                }.get(kind)
-                if mapped:
-                    yield from emit(
-                        i, mapped[0], key_size=key_size, curve=curve, usage_family=mapped[1]
+    def _subtle(self, src: Source, out: Reporter, m: re.Match[str]) -> None:
+        line = src.line_of(m.start())
+        for argument in src.arguments(m.end() - 1):
+            if re.fullmatch(r"[A-Za-z_$][\w$]*", argument):
+                argument = self._object(src, argument) or argument
+            names = [
+                value
+                for found in _NAME.finditer(argument)
+                for value in src.strings(found.group(1), m.start())
+            ]
+            if not names and re.fullmatch(r"[\"'`][^\"'`]+[\"'`]|[\w$.]+", argument):
+                names = src.strings(argument, m.start())
+            digest = None
+            hashed = _HASH.search(argument)
+            for value in src.strings(hashed.group(1), m.start()) if hashed else []:
+                for parsed in parse(value):
+                    digest = parsed.algorithm
+            for name in names:
+                known = _WEBCRYPTO.get(name.lower())
+                for parsed in [known] if known else parse(name):
+                    if parsed.algorithm == "AES":
+                        bits = self._option(src, _LENGTH, argument, m.start())
+                        if bits in (128, 192, 256):
+                            parsed = Parsed(f"AES-{bits}", key_size=bits, mode=parsed.mode)
+                    keyed = parsed.family in (Family.MAC, Family.KDF)
+                    out.add(
+                        line,
+                        parsed,
+                        key_size=self._option(src, _MODULUS, argument, m.start()),
+                        curve=self._curve(src, argument, m.start()),
+                        digest=digest if keyed else None,
                     )
 
-            if _SUBTLE_NAME.search(line_text):
-                for m in _ALGO_NAME_PROP.finditer(line_text):
-                    entry = _WEBCRYPTO.get(m.group(1).lower())
-                    if entry:
-                        algorithm, family, mode = entry
-                        yield from emit(i, algorithm, mode=mode, usage_family=family)
-                for m in _DIGEST_STRING.finditer(line_text):
-                    info = lookup(m.group(1))
-                    if info is not None:
-                        yield from emit(i, info.name, usage_family=Family.HASH)
+    @staticmethod
+    def _object(src: Source, name: str) -> str | None:
+        """Text of ``const name = { ... }`` if the file defines one."""
+        m = re.search(rf"\b{re.escape(name)}\s*(?::\s*\w+\s*)?=\s*\{{", src.code)
+        return "{" + ", ".join(src.arguments(m.end() - 1)) + "}" if m else None
 
-            if _PBKDF2_CALL.search(line_text):
-                yield from emit(i, "PBKDF2", usage_family=Family.KDF)
-            if _SCRYPT_CALL.search(line_text):
-                yield from emit(i, "SCRYPT", usage_family=Family.KDF)
+    # -- library and configuration tokens -----------------------------------
 
-            for m in _IMPORT.finditer(line_text):
-                package = (m.group(1) or m.group(2) or "").split("/")[0]
-                if package in _CRYPTO_PACKAGES:
-                    package_algorithm = _CRYPTO_PACKAGES[package]
-                    if package_algorithm:
-                        yield from emit(i, package_algorithm, note=f"imported package '{package}'")
-                    else:
-                        yield from emit(
-                            i,
-                            package,
-                            usage_family=Family.LIBRARY,
-                            confidence=Confidence.HIGH,
-                            note="crypto library imported; usage not confirmed by call site",
-                        )
+    def _tokens(self, src: Source, out: Reporter) -> None:
+        for m in _JOSE.finditer(src.code):
+            for value in _STRING.findall(m.group(1)):
+                for parsed in parse(value):
+                    if parsed.family not in (Family.HASH, None) or parsed.mode:
+                        out.add(src.line_of(m.start()), parsed)
+        for m in _CRYPTOJS.finditer(src.tokens):
+            for parsed in parse(m.group(1)):
+                out.add(src.line_of(m.start()), parsed)
+        for m in _FORGE.finditer(src.tokens):
+            if m.group(2):
+                self._forge_rsa(src, out, m)
+            else:
+                for parsed in parse(m.group(1)):
+                    out.add(src.line_of(m.start()), parsed)
+        for m in _NOBLE_PQ.finditer(src.tokens):
+            line = src.line_of(m.start())
+            if not re.search(r"\b(?:import|from|require)\b", src.raw_lines[line - 1]):
+                for parsed in parse(m.group(1)):
+                    out.add(line, parsed)
+        for m in _ELLIPTIC.finditer(src.code):
+            for parsed in parse(m.group(1)):
+                out.add(src.line_of(m.start()), parsed)
+        for m in _NODE_RSA.finditer(src.tokens):
+            bits = re.search(r"\bb\s*:\s*(\d+)", " ".join(src.arguments(m.end() - 1)))
+            out.add(src.line_of(m.start()), "RSA", key_size=int(bits.group(1)) if bits else None)
+        for m in _TLS_OPTION.finditer(src.code):
+            for value in re.split(r"[:,\s]+", m.group(2).replace("_method", "")):
+                for parsed in parse(value) if not value.startswith(("!", "-")) else []:
+                    if parsed.algorithm == "ECDSA" and m.group(1) in ("ecdhCurve", "groups"):
+                        parsed = Parsed("ECDH", Family.KEY_EXCHANGE, curve=parsed.curve)
+                    out.add(src.line_of(m.start()), parsed)
 
-    def _cipher_assets(self, emit, line: int, spec: str) -> Iterator[CryptoAsset]:
-        spec_l = spec.lower()
-        triple = _CIPHER_TRIPLE.match(spec_l)
-        if triple:
-            base, bits, mode = triple.group(1), int(triple.group(2)), triple.group(3).upper()
-            if base == "aes" and bits in (128, 192, 256):
-                yield from emit(line, f"AES-{bits}", key_size=bits, mode=mode)
-            elif base == "aes":
-                yield from emit(line, "AES", mode=mode)
-            # aria/camellia are outside the knowledge base; not reported (no guessing)
-            return
-        flat = _CIPHER_FLAT.get(spec_l)
-        if flat:
-            algorithm, mode = flat
-            yield from emit(line, algorithm, mode=mode)
-            return
-        info = lookup(spec_l)
-        if info is not None:
-            yield from emit(line, info.name)
+    def _forge_rsa(self, src: Source, out: Reporter, m: re.Match[str]) -> None:
+        opening = src.code.find("(", m.end() - 1)
+        args = src.arguments(opening) if opening >= 0 else []
+        size = src.integer(args[0], m.start()) if args else None
+        bits = re.search(r"\bbits\s*:\s*(\d+)", args[0]) if args else None
+        family, note = rsa_usage(src.code)
+        out.add(
+            src.line_of(m.start()),
+            "RSA",
+            family=family,
+            key_size=size or (int(bits.group(1)) if bits else None),
+            note=note,
+        )
+
+    def _imports(self, src: Source, out: Reporter) -> None:
+        for m in _IMPORT.finditer(src.code):
+            target = m.group(1) or m.group(2) or m.group(3) or ""
+            parts = target.split("/")
+            package = "/".join(parts[:2]) if target.startswith("@") else parts[0]
+            if package not in _CRYPTO_PACKAGES:
+                continue
+            line = src.line_of(m.start())
+            if package.startswith("@noble/") and len(parts) > 2:
+                for parsed in parse(re.sub(r"\.js$", "", parts[2])):
+                    out.add(line, parsed, note=f"imported module '{target}'")
+            algorithm = _CRYPTO_PACKAGES[package]
+            if algorithm:
+                for parsed in parse(algorithm):
+                    out.add(line, parsed, note=f"imported package '{package}'")
+            else:
+                out.library(
+                    line, package, "crypto library imported; usage not confirmed by call site"
+                )

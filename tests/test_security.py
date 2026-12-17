@@ -163,4 +163,4 @@ def test_scan_never_writes_outside_the_out_dir(tmp_path):
     out = tmp_path / "nested" / "report"
     assert main(["scan", str(tmp_path), "--format", "all", "--out", str(out), "--quiet"]) == 0
     written = {p.name for p in out.iterdir()}
-    assert written == {"cbom.json", "report.html", "findings.sarif"}
+    assert written == {"cbom.json", "report.html", "findings.sarif", "summary.md"}

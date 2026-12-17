@@ -7,7 +7,7 @@
  * - AES-128 + ECB (createCipheriv triple) -> P0 broken usage
  * - RSA modulusLength 2048 (generateKeyPair) -> P0 quantum-broken + HNDL
  * - AES-256 + GCM (createCipheriv)        -> compliant
- * - PBKDF2 (crypto.pbkdf2)                -> P2
+ * - PBKDF2 (crypto.pbkdf2)                -> compliant
  * - node-forge import                     -> library inventory (none)
  */
 const crypto = require('crypto');
@@ -32,7 +32,7 @@ function modernEncrypt(key, iv, data) {
 }
 
 function deriveKey(password, salt, callback) {
-  crypto.pbkdf2(password, salt, 600000, 32, 'sha256', callback); // KNOWN: PBKDF2, P2
+  crypto.pbkdf2(password, salt, 600000, 32, 'sha256', callback); // KNOWN: PBKDF2, compliant
 }
 
 module.exports = { weakChecksum, legacyEncrypt, makeKeys, modernEncrypt, deriveKey };

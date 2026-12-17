@@ -1,347 +1,220 @@
 # Lattice
 
-**Crypto-agility and post-quantum-readiness scanner.** Lattice statically analyzes a codebase,
-produces a Cryptographic Bill of Materials (CBOM), grades every cryptographic usage for quantum
-vulnerability and classical weakness, and emits a prioritized migration roadmap toward the NIST
-post-quantum standards.
+**Find the cryptography in your code, see what quantum computers will break, and get a plan to
+fix it.** Lattice scans a codebase, writes a Cryptographic Bill of Materials (CBOM), ranks every
+finding by urgency, and tells you which migration deadline it falls under.
 
+[![ci](https://github.com/mk12002/Lattice/actions/workflows/ci.yml/badge.svg)](https://github.com/mk12002/Lattice/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![Runtime deps: 0](https://img.shields.io/badge/runtime%20deps-0-2d7a46)
-![Tests](https://img.shields.io/badge/tests-171-2d7a46)
-![Security: Bandit](https://img.shields.io/badge/security-bandit%20clean-2d7a46)
+![CycloneDX 1.6](https://img.shields.io/badge/CycloneDX-1.6-2d7a46)
 ![Languages: 12](https://img.shields.io/badge/detectors-12%20languages-8fb4d9)
 <!-- DOI: after archiving the first GitHub release on Zenodo (see docs/ZENODO.md),
      replace ZENODO_ID below and uncomment:
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.ZENODO_ID.svg)](https://doi.org/10.5281/zenodo.ZENODO_ID) -->
-<!-- CI (after first push):
-[![ci](https://github.com/mk12002/Lattice/actions/workflows/ci.yml/badge.svg)](https://github.com/mk12002/Lattice/actions/workflows/ci.yml) -->
 
-> **Try it in 30 seconds:** `git clone https://github.com/mk12002/Lattice && cd Lattice && pip install . && lattice scan .`
-> — see a [sample report](docs/images/report-light.png) (live version served on the
-> [docs site](https://mk12002.github.io/Lattice/)), replay the
-> [terminal demo](docs/demo.cast), or run the [benchmark harness](benchmarks/).
+```bash
+pip install git+https://github.com/mk12002/Lattice
+lattice scan .          # writes lattice-report/report.html
+lattice plan .          # prints what to change, in order
+```
 
-*New here? Start with the plain-language walkthrough:
-[docs/PROJECT_EXPLAINED.md](docs/PROJECT_EXPLAINED.md).*
+No server, no account, no network access, no runtime dependencies.
 
 <p align="center">
-  <img src="docs/images/terminal-scan.svg" alt="lattice scan run: 15 findings, P0=5, readiness 56/100, fail-on P0 exits 1" width="760">
+  <img src="docs/images/terminal-scan.svg" alt="Terminal output of a lattice scan with the fail-on P0 gate" width="760">
 </p>
 
-<sub>Animated version: [`docs/demo.cast`](docs/demo.cast) — `asciinema play docs/demo.cast`, or upload it to asciinema.org. Regenerate with `python scripts/make_demo_cast.py`.</sub>
+New to the topic? Read [Lattice, explained simply](docs/PROJECT_EXPLAINED.md), or open the
+[sample report](https://mk12002.github.io/Lattice/sample-report.html).
 
-![How a scan works](docs/images/lattice-architecture.svg)
+## Why now
 
-**The post-quantum threat in three sentences.** Adversaries can record encrypted traffic today
-and decrypt it once a cryptographically relevant quantum computer exists — *harvest now, decrypt
-later*. Shor's algorithm breaks RSA, Diffie-Hellman, and all elliptic-curve cryptography
-outright, while Grover's algorithm halves the effective strength of symmetric keys and hashes.
-NIST has standardized the replacements — **ML-KEM (FIPS 203)** for key establishment and
-**ML-DSA (FIPS 204)** / **SLH-DSA (FIPS 205)** for signatures — and migrating to them starts
-with knowing what cryptography you actually have.
+Traffic recorded today can be decrypted once a large quantum computer exists ("harvest now,
+decrypt later"). Shor's algorithm breaks RSA, Diffie-Hellman and all elliptic-curve cryptography.
+The replacements are standardized: **ML-KEM** (FIPS 203) for key establishment, **ML-DSA**
+(FIPS 204) and **SLH-DSA** (FIPS 205) for signatures.
 
-## What Lattice does
+There are now dates attached, all stated in NIST IR 8547 (October 2026):
 
-- **Builds a CBOM** — a CycloneDX-style inventory of every cryptographic asset it can find:
-  algorithms in code, certificates and keys on disk, TLS configuration, crypto libraries in
-  dependency manifests.
-- **Grades each asset twice** — quantum status (Shor-broken / Grover-weakened / safe) and
-  classical status (broken / deprecated / secure), then combines them into a migration priority
-  (P0–P3) with a one-line justification.
-- **Emits three formats** — CBOM JSON for compliance tooling, a self-contained HTML report for
-  humans, and SARIF 2.1.0 for CI code-scanning UIs.
-- **Gates merges** — `--fail-on P0` exits non-zero when critical findings exist.
+| What | Who | Last day |
+|---|---|---|
+| Quantum-vulnerable **key establishment** | US federal high value assets and high impact systems | 2030-12-31 |
+| Quantum-vulnerable **signatures** | the same systems | 2031-12-31 |
+| RSA, DH, ECDH, ECDSA, EdDSA | NIST standards generally | deprecated after 2030, disallowed after 2035 |
 
-Detectors: **Python** (AST-based), **Java/Kotlin/Scala** (JCA strings),
-**JavaScript/TypeScript** (node:crypto, WebCrypto), **Go** (import map),
-**C/C++** (OpenSSL/mbedTLS/libsodium), **Rust** (RustCrypto/openssl/ring),
-**C#/.NET** (System.Security.Cryptography), **Ruby** (OpenSSL + gems),
-**PHP** (openssl_*/hash/Sodium), **Swift** (CryptoKit/CommonCrypto),
-**config & key material** (PEM/certs/keystores/TLS configs), **dependency manifests**
-(requirements.txt, package.json, pom.xml, go.mod, Cargo.toml, and more).
+Outside the US government these are planning references, not law.
 
-Beyond scanning, Lattice is built for the *lifecycle* of a migration:
+## What you get
 
-- **Accepted risks** (`lattice.toml`): suppress a finding *with a mandatory reason and
-  optional expiry* — it stays in the CBOM and the HTML report, marked, but stops tripping CI.
-  SARIF output carries standard `suppressions`, so code-scanning UIs handle it natively.
-- **Drift detection** (`lattice diff old.json new.json --fail-on-new P0`): because output is
-  deterministic, two CBOMs diff meaningfully — CI can block a PR that *introduces* weak
-  crypto without failing on pre-existing findings.
-- **Policy packs** (`--policy cnsa2|cnsa1|fips140`): evaluate findings against a named
-  compliance suite (CNSA 2.0, the pre-quantum CNSA 1.0, or an illustrative FIPS-140
-  approved-algorithm set), orthogonally to the severity model.
-- **Config in the repo** (`lattice.toml` `[scan]`): set default `exclude`, `languages`,
-  `fail_on`, and `max_file_bytes` so CI jobs don't re-pass the same flags.
+| Command | Result |
+|---|---|
+| `lattice scan .` | HTML report, CycloneDX CBOM, SARIF, or a Markdown summary |
+| `lattice plan .` | ordered migration plan with file locations, deadlines and example code |
+| `lattice scan . --policy pqc-kex` | fails if anything still establishes keys with quantum-vulnerable cryptography |
+| `lattice scan . --mandate us-federal` | fails on anything past its deadline |
+| `lattice diff old.json new.json` | what a change added or removed |
+| `lattice trend q1.json q2.json` | progress over time |
+| `lattice mcp` | lets AI assistants run all of this on your project |
 
-Lattice is **defensive and offline**: it reads files locally, writes reports locally, makes no
-network calls, never attempts to break cryptography, and never writes key material into a
-report. See [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+**What it reads**
 
-## Install
+- **Code:** Python, Java/Kotlin/Scala, JavaScript/TypeScript, Go, C/C++, Rust, C#, Ruby, PHP, Swift.
+- **Keys and certificates:** PEM and DER certificates, signing requests, DH parameters, SSH public
+  keys: algorithm, key size, curve and expiry. Private keys are reported by location only.
+- **Infrastructure:** nginx, Apache, OpenSSH, OpenSSL, IPsec, Kubernetes, Terraform,
+  CloudFormation, Dockerfiles, CI workflows, shell scripts, `java.security`.
+- **Dependencies:** manifests and lockfiles for pip, Poetry, uv, npm, Yarn, pnpm, Maven, Go, Cargo,
+  Bundler, Composer and NuGet.
+- **Post-quantum and quantum key usage:** ML-KEM, ML-DSA, SLH-DSA, HQC, hybrids such as
+  `X25519MLKEM768`, and clients of the ETSI GS QKD 014 key-delivery interface.
 
-Requires Python 3.11+. Zero runtime dependencies (standard library only — every third-party
-package is a supply-chain liability in a security tool). Lattice is not yet published to PyPI,
-so install from source:
+## Use it in GitHub Actions
+
+```yaml
+name: crypto
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write      # only for comment: true
+  security-events: write    # only for upload-sarif: true
+jobs:
+  lattice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mk12002/Lattice@v0.5.0
+        with:
+          fail-on: P0         # on pull requests, only new findings count
+          comment: true
+          upload-sarif: true
+```
+
+It scans the base commit as well, so an existing backlog does not block anyone: only findings the
+pull request introduces can fail it. All inputs are in the
+[reference](docs/reference.md#github-action).
+
+**Docker:**
 
 ```bash
-git clone https://github.com/mk12002/Lattice && cd Lattice
-pip install .        # from the checkout
-# or, for development:
-pip install -e ".[dev]"
+docker build -t lattice https://github.com/mk12002/Lattice.git
+docker run --rm --network none -v "$PWD:/src:ro" lattice plan /src
 ```
 
-> If the `lattice` command isn't found after install, the console-script directory isn't on
-> your `PATH`. Either add it, or run the tool as a module — `python -m lattice <args>` is
-> equivalent to `lattice <args>`.
+**pre-commit:** see [docs/examples/.pre-commit-config.yaml](docs/examples/.pre-commit-config.yaml).
 
-## Quickstart
+**AI assistants (MCP):** add this to your assistant's MCP configuration. The server is read-only
+and cannot leave the folder you give it.
 
-```bash
-lattice scan .                         # HTML report to ./lattice-report/report.html
-lattice scan . --format all --out out  # CBOM + HTML + SARIF
-lattice scan . --fail-on P0            # non-zero exit if anything critical exists
-lattice rules list                     # print the full algorithm knowledge base
+```json
+{ "mcpServers": { "lattice": { "command": "lattice", "args": ["mcp", "--root", "."] } } }
 ```
 
-### What a scan looks like
+## How findings are ranked
 
-Running Lattice over its own test fixtures:
+| Priority | Meaning | Examples |
+|---|---|---|
+| **P0** act now | unsafe today, or recordable and decryptable later | MD5, SHA-1, DES, RC4, ECB mode, RSA-1024; RSA/DH/ECDH key establishment |
+| **P1** before quantum | signatures Shor's algorithm will break | ECDSA, EdDSA, RSA used only for signing |
+| **P2** plan | deprecated, or risky use | 3DES, Blowfish, TLS 1.0/1.1, CBC without authentication, HMAC-SHA1 |
+| **P3** monitor | broken algorithm in a declared non-security use | `md5(..., usedforsecurity=False)` |
+| none | fine as is | AES (any key size), SHA-256, ChaCha20-Poly1305, PBKDF2, ML-KEM, ML-DSA |
 
-```text
-$ lattice scan tests/fixtures/python --format all --out report --fail-on P0
-wrote report/cbom.json
-wrote report/report.html
-wrote report/findings.sarif
-scanned 3 files (0 skipped): 4 findings
-priorities: P0=2  P1=0  P2=0  P3=0  none=2
-readiness score: 50/100
-fail-on gate: 2 finding(s) at or above P0
-$ echo $?
-1
-```
+AES-128 and SHA-256 are **not** flagged: NIST keeps both. If you must meet CNSA 2.0, which demands
+more, use `--policy cnsa2`.
 
-The two P0s: an `hashlib.md5(...)` call (classically broken today) and an RSA-2048 key
-generation (quantum-broken **and** harvest-now-decrypt-later exposed — remediation:
-ML-KEM per FIPS 203). The two compliant findings are AES-256-GCM and ChaCha20-Poly1305.
-Every finding carries its file, line, matched snippet, confidence, and justification.
-
-### The HTML report
-
-A single self-contained file (works offline, no CDN), with a CISO-readable executive summary,
-priority cards, the harvest-now-decrypt-later headline, and a full prioritized findings table.
-It renders in both light and dark themes:
+The **readiness score** is `100 × (1 − weighted share of findings)` with weights P0 = 1, P1 = 0.6,
+P2 = 0.3, P3 = 0.1. Reports also show the share of **key establishment** that is already
+post-quantum, since that deadline comes first. Both describe what Lattice could see. Neither is a
+probability of being breached. `lattice rules list` prints the whole knowledge base.
 
 | Light | Dark |
 |:---:|:---:|
 | [![Lattice HTML report, light theme](docs/images/report-light.png)](docs/images/report-light.png) | [![Lattice HTML report, dark theme](docs/images/report-dark.png)](docs/images/report-dark.png) |
 
-*(Screenshots are the top band of a scan over a small demo repo — score, priority breakdown,
-HNDL exposure, and the start of the findings table.)*
+## How accurate is it?
 
-## CLI reference
+Measured on [CBOM-Benchmark](https://github.com/Quantum-Core-Institute-Inc/CBOM-Benchmark), a
+public corpus with known answers, at a pinned commit:
 
-```text
-lattice scan <path>
-    --format {cbom,html,sarif,all}   default: html
-    --out DIR                        default: ./lattice-report
-    --fail-on {P0,P1,P2,P3}          exit 1 if findings at/above threshold exist
-    --exclude GLOB                   repeatable
-    --languages LIST                 py,java,js,go,c,rust,csharp,ruby,php,swift
-                                     (config+deps always on)
-    --policy {cnsa2,cnsa1,fips140}   also gate on a compliance profile
-    --max-file-bytes N               per-file size cap (default 1000000)
-    --quiet
-lattice diff <baseline.json> <current.json>
-    [--fail-on-new {P0,P1,P2,P3}]    exit 1 if NEW findings at/above threshold
-    [--format {text,json}]           default: text
-    [--out FILE]                     write drift report to FILE instead of stdout
-lattice rules list
-lattice version
+| | Lattice 0.4 | Lattice 0.5 |
+|---|---:|---:|
+| Found, scored set (410 cases) | about 45% | **75.4%** |
+| False alarms in its folder of clean files | not recorded | **0** |
+
+How to read that: the scoring script is [ours](benchmarks/score_cbom_benchmark.py), not the
+publisher's, so do not compare the number with figures published elsewhere. Detection was developed
+against the separate calibration set, where Lattice finds all 304 cases. CI fails if either number
+gets worse. What is missed, and results on real projects, are in
+[accuracy notes](docs/ACCURACY_NOTES.md).
+
+## Living with findings
+
+Accept a finding in `lattice.toml`, with a reason. It stays in every report but stops failing builds.
+
+```toml
+[[accept]]
+algorithm = "MD5"
+path = "legacy/cache/**"
+reason = "cache key, not security; TICKET-123"
+expires = 2027-06-01        # optional
+
+[scan]
+exclude = ["third_party/**"]
+fail_on = "P0"
 ```
 
-Scan defaults can also live in a `lattice.toml` `[scan]` table
-(`exclude`, `languages`, `fail_on`, `max_file_bytes`); CLI flags override it. The same file
-holds accepted-risk entries.
+Output is deterministic: the same input gives the same bytes except one timestamp, so CBOMs can be
+committed and compared.
 
-Defaults: respects the scan root's `.gitignore`, skips vendored trees (`node_modules`,
-`vendor`, `.venv`, `target`, `dist`, `build`, …), skips binaries, caps file size. A malformed
-file never crashes a scan — it is skipped with a warning in the summary.
-
-## Use Lattice in your CI
-
-```yaml
-- name: Block quantum-vulnerable and broken crypto
-  run: |
-    pip install git+https://github.com/mk12002/Lattice   # not yet on PyPI
-    lattice scan . --format sarif --out lattice-report --fail-on P0
-- uses: github/codeql-action/upload-sarif@v3   # optional: surface in code scanning
-  if: always()
-  with:
-    sarif_file: lattice-report/findings.sarif
-```
-
-A turnkey workflow (with a drift-gate option) is in
-[docs/examples/github-actions-sarif.yml](docs/examples/github-actions-sarif.yml); a pre-commit
-hook is in [docs/examples/.pre-commit-config.yaml](docs/examples/.pre-commit-config.yaml).
-
-## Architecture
-
-Four stages — **walk → detect → assess → emit** — with a strict dependency rule: `detectors`
-and `emitters` depend on `core`; `core` depends only on `rules`; `core` never imports a detector
-or emitter. That keeps the two things that change most — languages and cryptographic knowledge —
-isolated to one file each, so adding a language or algorithm is a local change.
-
-![How a scan works](docs/images/lattice-architecture.svg)
-
-```
-src/lattice/
-├── core/        models · severity (scoring) · walker · engine · diff · policy · suppress · config
-├── rules/       algorithms.py — the cryptographic knowledge base (pure data + lookup)
-├── detectors/   base + registry + one module per language, config, dependencies
-├── emitters/    cbom (CycloneDX) · sarif · html
-└── cli.py       argparse CLI (scan / diff / rules / version)
-```
-
-A deeper walkthrough is in [docs/PROJECT_EXPLAINED.md](docs/PROJECT_EXPLAINED.md).
-
-## Python API
-
-Everything the CLI does is available as a library — `scan()` returns a pure `CBOM` value (no
-I/O, no exit code), which you can inspect or feed to an emitter:
+## Use it from Python
 
 ```python
 from pathlib import Path
+
 from lattice.core.engine import scan
 from lattice.core.severity import readiness_score
 from lattice.detectors.registry import all_detectors
-from lattice.emitters import cbom_emitter
 
 cbom = scan(Path("myrepo"), all_detectors())
-print(readiness_score(cbom.findings), "/100")
+print(readiness_score(cbom.findings))
 for f in cbom.sorted_findings():
     print(f.assessment.priority.value, f.asset.algorithm, f.asset.file_path, f.asset.line_number)
-
-Path("cbom.json").write_text(cbom_emitter.emit(cbom))   # CycloneDX CBOM
 ```
 
-Runnable examples are in [examples/](examples/).
+More in [examples/](examples/).
 
-## How scoring works (transparently)
+## Limitations
 
-Two orthogonal grades per asset, from a reviewed knowledge base
-(`src/lattice/rules/algorithms.py` — inspect it with `lattice rules list`):
+- **No findings does not mean no cryptography.** Algorithms chosen at run time, and the defaults a
+  TLS library negotiates, are invisible to a source scan.
+- **Compiled binaries, container images and live servers are not scanned.** Use the tools in
+  [the comparison](docs/COMPARISON.md) for those.
+- **Home-made implementations are mostly missed.** Lattice recognises libraries and names, not
+  mathematics.
+- **It lists what is used, not whether it is used well.** AES-GCM with a repeated nonce passes here
+  and is broken in practice.
+- **Only Python is fully parsed.** The other languages use patterns on comment-stripped source, so
+  wrong hits are possible; each finding carries a confidence level.
+- **RSA keys whose purpose is unclear count as key establishment (P0).** If the file only signs
+  with them, they are P1.
+- **A dependency proves presence, not use**, so it is inventory without a priority.
+- **`.gitignore` support is partial:** root file only, no negation.
 
-| Condition | Priority |
-|---|---|
-| Classically broken today (MD5, SHA-1, DES, RC4) or broken usage (ECB) | **P0** |
-| Quantum-broken **with** HNDL exposure (RSA/DH/ECDH key establishment) | **P0** |
-| Quantum-broken signatures (ECDSA, EdDSA, DSA, RSA-as-signature) | **P1** |
-| Deprecated (3DES, Blowfish, TLS 1.0/1.1) or Grover-weakened ciphers/KDFs (AES-128, PBKDF2) | **P2** |
-| Grover-weakened hashes, usable today (SHA-256) | **P3** |
-| Quantum-resistant and classically secure (AES-256-GCM, ChaCha20, ML-KEM, SHA-3…) | none |
-
-Precedence: broken-today outranks broken-later; HNDL raises quantum-broken key establishment
-to P0 because captured ciphertext keeps its value, while a recorded signature mostly cannot be
-retro-forged. The HNDL rule is a *heuristic about usage families* — it cannot see what data a
-specific call protects.
-
-The **readiness score** shown in reports is `100 × (1 − severity-weighted share of findings)`
-with weights P0=1.0, P1=0.6, P2=0.3, P3=0.1. It summarizes the composition of what Lattice
-could see; it is not a probability of compromise.
-
-## Benchmarks
-
-Numbers from real runs (see [docs/ACCURACY_NOTES.md](docs/ACCURACY_NOTES.md) for methodology
-and hand-verification). These are honest measurements, not marketing figures.
-
-| Target | Result |
-|---|---|
-| CPython standard library (~5,800 files) | scanned in ~72 s, 173 findings, zero crashes |
-| `FiloSottile/age` (Go) | 30 findings, readiness 62/100 — correctly finds ChaCha20-Poly1305 on quantum-broken X25519 |
-| `paramiko` (Python SSH) | 43 findings, readiness 54/100 — ECDH/ECDSA/RSA, SHA-1 host hashing, MD5 fingerprints |
-| `auth0/node-jsonwebtoken` (JS) | 25 findings, readiness 26/100 — RSA ×11, ECDSA ×7 |
-| Java detector, 6,000 crypto calls in one file | linear-time (regression-tested < 5 s) |
-
-Determinism: two scans of the same tree produce byte-identical output modulo one timestamp
-(regression-tested). Runtime memory is bounded by a per-file size cap.
-
-## Extending Lattice
-
-Adding a language is one class implementing `lattice.detectors.base.Detector`
-(`applies_to` + `detect`), one fixture directory, and one test. Adding an algorithm is one
-entry in the knowledge base plus its synonyms and a truth-table row. Both are walked through in
-[CONTRIBUTING.md](CONTRIBUTING.md). For how Lattice compares to CBOMkit, Semgrep,
-CodeQL, and TLS scanners, see [docs/COMPARISON.md](docs/COMPARISON.md).
-
-## Roadmap
-
-Versioned, demand-driven; the full ranked list (with what's blocked and why) is in
-[docs/GAPS.md](docs/GAPS.md).
-
-- **Now (v0.4.x):** src-layout package, 12 languages, `lattice.toml [scan]` config,
-  CNSA 2.0 / CNSA 1.0 / FIPS-140 policy packs, JSON drift output, MkDocs site.
-- **Next:** publish to PyPI (blocked on a maintainer action); deeper WebCrypto/Scala coverage;
-  more policy packs (BSI TR-02102, PCI-style).
-- **Later:** dataflow from "algorithm used" to "algorithm protects *this* data class" — the
-  leap from inventory to per-usage risk.
-
-## Limitations (read this before trusting a report)
-
-- **Static analysis misses dynamically selected algorithms.** `hashlib.new(user_config)`,
-  runtime key sizes, and algorithm agility layers are invisible. Absence of findings is not
-  evidence of absence of crypto.
-- **Regex detectors have false positives.** Java, JavaScript, C/C++, and config detection are
-  pattern-based; matches in dead code, comments-adjacent strings, or test suites are reported
-  at the file:line where they occur. Every finding carries an honest confidence level
-  (`high`/`medium`/`low`) — low-confidence findings deserve manual verification.
-- **A CBOM is an inventory, not a proof of correct usage.** AES-256-GCM with a reused nonce is
-  compliant in this report and broken in practice. Lattice grades *what* is used, not *how
-  well*.
-- **Scanning crypto libraries flags their own internals.** A repo that implements or tests TLS
-  will legitimately match SSLv3/TLS 1.0 constants (see
-  [docs/ACCURACY_NOTES.md](docs/ACCURACY_NOTES.md) for the CPython-stdlib audit); use
-  `--exclude` for test trees when that is noise.
-- **Key sizes are often undeterminable.** AES with a runtime key is reported conservatively as
-  bare `AES` (treated as <256-bit) with a note saying why.
-- **Dependency findings prove presence, not use.** Manifests map to inventory components with
-  priority *none* and the note "usage not confirmed by a call site".
-- **`.gitignore` support is a subset** (literal names, `*` globs, directory patterns from the
-  scan root; no negations, no nested files).
-
-A full, ranked account of open gaps and roadmap items is in [docs/GAPS.md](docs/GAPS.md).
+The ranked list of open gaps is in [docs/GAPS.md](docs/GAPS.md).
 
 ## Security
 
-Lattice reads potentially hostile source trees, so its own hardening matters. It makes **no
-network calls**, executes nothing (files are parsed, never imported), skips symlinks so a
-planted link can't exfiltrate files from outside the scan root, caps per-file size, and never
-writes key material into a report. The code is scanned with **Bandit** (SAST) and **pip-audit**
-in CI, and the untrusted-input surfaces (symlinks, malformed CBOMs, pathological files, the DER
-parser) have dedicated regression tests in `tests/test_security.py`. Full policy, threat model,
-and how to report a vulnerability: [SECURITY.md](SECURITY.md) and
-[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+Lattice makes no network calls, never runs the code it reads, skips symlinks, and never decodes or
+prints private keys. Reports list where your weak cryptography is, so treat them as confidential.
+See [SECURITY.md](SECURITY.md) and the [threat model](docs/THREAT_MODEL.md).
 
-## Contributing
+## More
 
-Contributions are welcome — adding a language detector or a policy pack is a bounded, one-file
-change. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
-Changelog: [CHANGELOG.md](CHANGELOG.md).
+[Reference](docs/reference.md) · [Comparison with other tools](docs/COMPARISON.md) ·
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Citation](CITATION.cff)
 
-## Citation
+![How a scan works](docs/images/lattice-architecture.svg)
 
-If you use Lattice in research or tooling, please cite it via [CITATION.cff](CITATION.cff)
-(GitHub renders a "Cite this repository" button), or:
-
-> Lattice contributors. *Lattice: a crypto-agility and post-quantum-readiness scanner.*
-> https://github.com/mk12002/Lattice
-
-For a permanent, citable **DOI**, archive a release on Zenodo — the exact steps are in
-[docs/ZENODO.md](docs/ZENODO.md). How Lattice relates to the CycloneDX / PQCA / NIST
-post-quantum ecosystem (and how to engage) is in [docs/COMMUNITY.md](docs/COMMUNITY.md).
-
-## License
-
-Apache-2.0 — see [LICENSE](LICENSE). The patent grant matters for security tooling adopted
-inside companies.
+Apache-2.0, see [LICENSE](LICENSE).

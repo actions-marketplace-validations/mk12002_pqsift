@@ -61,10 +61,14 @@ TRUTH_TABLE = [
     # Deprecated -> P2
     ("3DES", None, None, Priority.P2),
     ("BLOWFISH", None, None, Priority.P2),
-    # Grover-weakened ciphers/KDFs -> P2
-    ("AES-128", None, None, Priority.P2),
-    ("AES-128", "GCM", None, Priority.P2),
-    ("PBKDF2", None, None, Priority.P2),
+    # A weak hash inside a MAC or KDF does not rest on collision resistance -> P2
+    ("MD5", None, Family.MAC, Priority.P2),
+    ("SHA-1", None, Family.KDF, Priority.P2),
+    # NIST keeps AES-128, SHA-256 and PBKDF2 (IR 8547) -> NONE
+    ("AES-128", None, None, Priority.NONE),
+    ("AES-128", "GCM", None, Priority.NONE),
+    ("PBKDF2", None, None, Priority.NONE),
+    ("SHA-256", None, None, Priority.NONE),
     # Unauthenticated CBC on an otherwise-fine cipher -> P2
     ("AES-256", "CBC", None, Priority.P2),
     # Compliant -> NONE
@@ -77,8 +81,6 @@ TRUTH_TABLE = [
     ("HMAC", None, None, Priority.NONE),
     ("ARGON2", None, None, Priority.NONE),
     ("SHA-384", None, None, Priority.NONE),
-    # Grover-weakened hash: usable today -> P3
-    ("SHA-256", None, None, Priority.P3),
 ]
 
 

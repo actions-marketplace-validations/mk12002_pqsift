@@ -12,12 +12,14 @@ nested .gitignore files are not implemented (documented limitation).
 
 from __future__ import annotations
 
+import base64
 import fnmatch
 import logging
 import os
 from collections.abc import Iterator
 from pathlib import Path
 
+from lattice.core.der import looks_like_certificate
 from lattice.core.models import ScanStats
 
 logger = logging.getLogger(__name__)
@@ -46,6 +48,10 @@ DEFAULT_EXCLUDED_DIRS = frozenset(
     }
 )
 
+#: the subset of the above that holds what a project ships rather than what it
+#: borrows; scanned only on request (``--include-build-output``)
+BUILD_OUTPUT_DIRS = frozenset({"target", "dist", "build"})
+
 DEFAULT_MAX_FILE_BYTES = 1_000_000
 
 
@@ -58,11 +64,15 @@ class Walker:
         exclude: tuple[str, ...] = (),
         max_bytes: int = DEFAULT_MAX_FILE_BYTES,
         respect_gitignore: bool = True,
+        include_build_output: bool = False,
     ) -> None:
         self.root = root
         self.exclude = tuple(exclude)
         self.max_bytes = max_bytes
         self.stats = ScanStats()
+        self._excluded_dirs = DEFAULT_EXCLUDED_DIRS - (
+            BUILD_OUTPUT_DIRS if include_build_output else frozenset()
+        )
         self._gitignore: list[str] = []
         if respect_gitignore and root.is_dir():
             self._gitignore = _load_gitignore(root / ".gitignore")
@@ -78,7 +88,7 @@ class Walker:
             dirnames[:] = sorted(
                 d
                 for d in dirnames
-                if d not in DEFAULT_EXCLUDED_DIRS
+                if d not in self._excluded_dirs
                 and not self._excluded(Path(dirpath, d), is_dir=True)
             )
             for filename in sorted(filenames):
@@ -138,9 +148,19 @@ class Walker:
         except OSError as exc:
             self._skip(path, f"unreadable ({exc.__class__.__name__})")
             return None
+        if path.suffix.lower() in _CERTIFICATE_EXTENSIONS and looks_like_certificate(raw):
+            return _as_pem(raw)  # public material, so it can be read like its PEM form
         if b"\x00" in raw[:4096]:
             return _BINARY
         return raw.decode("utf-8", errors="replace")
+
+
+_CERTIFICATE_EXTENSIONS = frozenset({".der", ".cer", ".crt"})
+
+
+def _as_pem(der: bytes) -> str:
+    body = base64.b64encode(der).decode("ascii")
+    return f"-----BEGIN CERTIFICATE-----\n{body}\n-----END CERTIFICATE-----\n"
 
 
 #: sentinel: file exists and is within limits, but is binary

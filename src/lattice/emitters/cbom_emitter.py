@@ -1,4 +1,4 @@
-"""CycloneDX-style CBOM JSON emitter.
+"""CycloneDX 1.6 CBOM JSON emitter.
 
 Determinism contract: given the same findings, the emitted document is
 byte-identical across runs except for the single ``metadata.timestamp``
@@ -12,8 +12,12 @@ are omitted rather than guessed.
 from __future__ import annotations
 
 import json
+import re
+import uuid
+from collections import Counter
 
-from lattice.core.models import CBOM, Family, Finding, Priority
+from lattice.core.deadlines import MANDATES, Mandate, due_text, key_establishment
+from lattice.core.models import CBOM, Family, Finding, Priority, QuantumStatus
 from lattice.core.severity import readiness_score
 
 #: family -> CycloneDX algorithmProperties.primitive
@@ -36,6 +40,32 @@ _PRIMITIVE_OVERRIDES = {
     "CHACHA20": "stream-cipher",
     "RC4": "stream-cipher",
     "ML-KEM": "kem",
+    "HQC": "kem",
+    "FRODOKEM": "kem",
+    "CLASSIC-MCELIECE": "kem",
+    "X25519MLKEM768": "combiner",
+    "SecP256r1MLKEM768": "combiner",
+    "SecP384r1MLKEM1024": "combiner",
+    "sntrup761x25519": "combiner",
+    "UNKNOWN": "unknown",
+}
+
+_MODES = frozenset({"cbc", "ecb", "ccm", "gcm", "cfb", "ofb", "ctr"})
+
+#: NIST security categories (FIPS 203/204/205, IR 8547); Shor-broken is 0
+_QUANTUM_LEVELS = {
+    "AES-128": 1,
+    "AES-192": 3,
+    "AES-256": 5,
+    "SHA-256": 2,
+    "SHA-384": 4,
+    "SHA-512": 5,
+    "ML-KEM-512": 1,
+    "ML-KEM-768": 3,
+    "ML-KEM-1024": 5,
+    "ML-DSA-44": 2,
+    "ML-DSA-65": 3,
+    "ML-DSA-87": 5,
 }
 
 
@@ -52,42 +82,63 @@ def _primitive(finding: Finding) -> str:
     return _PRIMITIVES[family]
 
 
-def _parameter_set(finding: Finding) -> str | None:
+def _algorithm_properties(finding: Finding) -> dict:
     asset = finding.asset
-    parts: list[str] = []
-    if asset.key_size:
-        parts.append(str(asset.key_size))
+    properties: dict = {"primitive": _primitive(finding)}
+    parameter_set = asset.parameter_set or (str(asset.key_size) if asset.key_size else None)
+    if parameter_set:
+        properties["parameterSetIdentifier"] = parameter_set
     if asset.curve:
-        parts.append(asset.curve)
+        properties["curve"] = asset.curve
     if asset.mode:
-        parts.append(asset.mode)
-    return "/".join(parts) if parts else None
+        mode = asset.mode.lower()
+        properties["mode"] = mode if mode in _MODES else "other"
+    level = _QUANTUM_LEVELS.get(asset.parameter_set or asset.algorithm)
+    if finding.assessment.quantum_status == QuantumStatus.BROKEN:
+        level = 0
+    if level is not None:
+        properties["nistQuantumSecurityLevel"] = level
+    return properties
 
 
-def _component(finding: Finding) -> dict:
+def _crypto_properties(finding: Finding) -> dict:
+    asset = finding.asset
+    result: dict = {"assetType": "algorithm", "algorithmProperties": _algorithm_properties(finding)}
+    if asset.material == "certificate":
+        result["assetType"] = "certificate"
+        if asset.not_after:
+            result["certificateProperties"] = {"notValidAfter": f"{asset.not_after}T00:00:00Z"}
+    elif asset.material is not None:
+        result["assetType"] = "related-crypto-material"
+        kind = asset.material if asset.material in ("private-key", "public-key") else "other"
+        result["relatedCryptoMaterialProperties"] = {"type": kind}
+        if asset.key_size:
+            result["relatedCryptoMaterialProperties"]["size"] = asset.key_size
+    elif asset.usage_family == Family.PROTOCOL:
+        result["assetType"] = "protocol"
+        version = re.fullmatch(r"(?:TLS|SSL)-(\d\.\d)", asset.algorithm)
+        result["protocolProperties"] = {"type": "tls"}
+        if version:
+            result["protocolProperties"]["version"] = version.group(1)
+        elif asset.algorithm.startswith("TLS_"):
+            result["protocolProperties"]["cipherSuites"] = [{"name": asset.algorithm}]
+    return result
+
+
+def _component(finding: Finding, mandate: Mandate, refs: Counter[str]) -> dict:
     asset, assessment = finding.asset, finding.assessment
+    ref = f"{asset.algorithm}@{asset.file_path}:{asset.line_number}"
+    refs[ref] += 1
+    if refs[ref] > 1:
+        ref += f"#{refs[ref]}"
     if asset.usage_family == Family.LIBRARY:
-        component: dict = {"type": "library", "name": asset.algorithm}
+        component: dict = {"type": "library", "bom-ref": ref, "name": asset.algorithm}
     else:
-        algorithm_properties: dict = {"primitive": _primitive(finding)}
-        parameter_set = _parameter_set(finding)
-        if parameter_set:
-            algorithm_properties["parameterSetIdentifier"] = parameter_set
-        if asset.material == "certificate":
-            asset_type = "certificate"
-        elif asset.material is not None:
-            asset_type = "related-crypto-material"
-        elif asset.usage_family == Family.PROTOCOL:
-            asset_type = "protocol"
-        else:
-            asset_type = "algorithm"
         component = {
             "type": "cryptographic-asset",
+            "bom-ref": ref,
             "name": asset.algorithm,
-            "cryptoProperties": {
-                "assetType": asset_type,
-                "algorithmProperties": algorithm_properties,
-            },
+            "cryptoProperties": _crypto_properties(finding),
         }
     component["evidence"] = {
         "occurrences": [{"location": asset.file_path, "line": asset.line_number}]
@@ -103,6 +154,11 @@ def _component(finding: Finding) -> dict:
     ]
     if assessment.pqc_replacement:
         properties.append({"name": "lattice:pqcReplacement", "value": assessment.pqc_replacement})
+    if asset.digest:
+        properties.append({"name": "lattice:digest", "value": asset.digest})
+    due = due_text(finding, mandate)
+    if due:
+        properties.append({"name": "lattice:deadline", "value": due})
     if finding.accepted_reason is not None:
         properties.append({"name": "lattice:accepted", "value": "true"})
         properties.append({"name": "lattice:acceptedReason", "value": finding.accepted_reason})
@@ -115,27 +171,45 @@ def _component(finding: Finding) -> dict:
 
 
 def emit(cbom: CBOM) -> str:
-    """Serialize the CBOM to a deterministic CycloneDX-style JSON string."""
+    """Serialize the CBOM to a deterministic CycloneDX 1.6 JSON string."""
     findings = cbom.sorted_findings()
     counts = cbom.priority_counts()
     summary = " ".join(
         f"{p.value}={counts[p]}"
         for p in (Priority.P0, Priority.P1, Priority.P2, Priority.P3, Priority.NONE)
     )
+    refs: Counter[str] = Counter()
+    mandate = MANDATES[cbom.mandate]
+    components = [_component(f, mandate, refs) for f in findings]
+    readiness = key_establishment(cbom)
+    content = json.dumps(components, sort_keys=True, ensure_ascii=False)
     document = {
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",
+        # derived from the content, so identical scans keep an identical serial
+        "serialNumber": f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, 'lattice:' + content)}",
+        "version": 1,
         "metadata": {
             "timestamp": cbom.generated_at,
-            "tools": [{"name": "Lattice", "version": cbom.tool_version}],
+            "tools": {
+                "components": [
+                    {"type": "application", "name": "Lattice", "version": cbom.tool_version}
+                ]
+            },
         },
-        "components": [_component(f) for f in findings],
+        "components": components,
         "properties": [
             {"name": "lattice:readinessScore", "value": str(readiness_score(findings))},
             {"name": "lattice:summary", "value": summary},
             {
                 "name": "lattice:accepted",
                 "value": str(sum(1 for f in findings if f.accepted_reason is not None)),
+            },
+            {"name": "lattice:mandate", "value": mandate.name},
+            {
+                "name": "lattice:keyEstablishment",
+                "value": f"vulnerable={readiness.vulnerable} hybrid={readiness.hybrid} "
+                f"post-quantum={readiness.post_quantum}",
             },
             {"name": "lattice:filesScanned", "value": str(cbom.stats.files_scanned)},
             {"name": "lattice:filesSkipped", "value": str(cbom.stats.files_skipped)},

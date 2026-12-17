@@ -6,13 +6,15 @@ positioning it honestly among these efforts is more valuable than claiming novel
 
 ## Standards Lattice already speaks
 
-- **CycloneDX (OWASP)** — Lattice emits a CycloneDX-style CBOM (the `cryptographic-asset`
+- **CycloneDX (OWASP)** — Lattice emits a CycloneDX 1.6 CBOM (the `cryptographic-asset`
   component type). CycloneDX is an OWASP flagship project, so this is the most natural
   community: the output format, its evolution, and CBOM tooling are all on-theme.
   Engagement: <https://cyclonedx.org/> · CBOM: <https://cyclonedx.org/capabilities/cbom/>.
 - **NIST FIPS 203 / 204 / 205** — the migration targets in the knowledge base
   (`lattice rules list`). Lattice references them by name only, never with invented
   section numbers.
+- **NIST IR 8547** — the transition schedule (final, October 2026), including the US federal
+  dates for key establishment and signatures. Lattice attaches these to findings.
 - **NIST SP 1800-38 (NCCoE) — Migration to Post-Quantum Cryptography** — the practical
   program a Lattice CBOM feeds into (discover → prioritize → migrate).
 
@@ -32,9 +34,8 @@ tool, the high-signal communities are the PQC and CBOM ones, not the LLM-securit
 
 Lattice is **not** the first CBOM tool — IBM's work, now under the PQCA as CBOMkit, came
 first. Lattice's distinct contribution is *engineering*: zero-dependency, offline, 12
-languages, **prioritized** output (P0–P3 with harvest-now-decrypt-later weighting) rather
-than a binary compliant/not verdict, and a CI-native lifecycle (fail-on gate, CBOM drift
-diff, policy packs). A serious program could use several tools; Lattice's edge is the
+languages plus infrastructure files, **prioritized** output with a deadline per finding, and
+pull-request checks that judge only what a change adds. A serious program could use several tools; Lattice's edge is the
 fast, prioritized, gate-able source inventory. The full comparison — including where the
 alternatives are stronger — is in [COMPARISON.md](COMPARISON.md).
 

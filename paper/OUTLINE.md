@@ -24,8 +24,8 @@ Multi-Language Codebases*
 
 Post-quantum migration begins with an inventory, yet cryptography is scattered across
 code, configuration, certificates, and dependencies in many languages. We present Lattice,
-an open-source scanner that produces a CycloneDX-style Cryptographic Bill of Materials,
-grades each usage on two axes (Shor-broken vs. Grover-weakened; classically broken vs.
+an open-source scanner that produces a CycloneDX 1.6 Cryptographic Bill of Materials,
+grades each usage on two axes (quantum-broken or not; classically broken vs.
 secure), and combines them with a harvest-now-decrypt-later heuristic into P0–P3 migration
 priorities. Lattice covers 12 languages plus configuration and dependency manifests with
 zero runtime dependencies, deterministic output, and a CI-native lifecycle (merge gate,
@@ -37,7 +37,8 @@ CBOM tooling.
 
 1. **Introduction** — the PQC migration problem; "you can't migrate what you can't find";
    contributions (engineering, honestly scoped).
-2. **Background** — HNDL threat; Shor vs. Grover; NIST FIPS 203/204/205; CBOM/SBOM;
+2. **Background** — HNDL threat; Shor vs. Grover; NIST FIPS 203/204/205 and the IR 8547
+   schedule; CBOM/SBOM;
    CycloneDX.
 3. **Related work / prior art** — CBOMkit (PQCA/IBM), Semgrep/CodeQL crypto rules, TLS
    scanners. *Explicitly credit prior art; state what is and isn't novel.*
@@ -47,9 +48,11 @@ CBOM tooling.
    confidence hierarchy tied to technique; a hand-written defensive DER parser.
 6. **Scoring model** — the truth-table decision procedure; usage-context override
    (key-exchange vs. signature); mode-aware grading (ECB); transparent readiness score.
-7. **Lifecycle** — accepted-risk file, CBOM drift diff, policy packs (CNSA 2.0/1.0,
-   FIPS-140).
-8. **Evaluation** — real-repo runs (age, paramiko, node-jsonwebtoken, CPython stdlib);
+7. **Lifecycle** — accepted-risk file, CBOM drift diff, policy packs (post-quantum key
+   establishment, CNSA 2.0/1.0, FIPS-140), deadlines and migration plan.
+8. **Evaluation** — a public labelled corpus (CBOM-Benchmark: 309/410 scored cases with our own
+   scorer, zero false alarms on clean files; disclose the scorer and the tuning set);
+   real-repo runs (age, paramiko, node-jsonwebtoken, CPython stdlib);
    determinism; linear-time behavior; the `benchmarks/` harness for reproducibility.
 9. **Honest limitations & biases** — static-analysis blind spots; regex false positives;
    documented conservative biases (bare-RSA→P0). *A candid limitations section is a
@@ -62,6 +65,7 @@ CBOM tooling.
 - [x] Public source, permissive license (Apache-2.0)
 - [x] Deterministic, reproducible output (tested)
 - [x] Benchmark harness (`benchmarks/run.py`)
+- [x] Ground-truth scoring (`benchmarks/score_cbom_benchmark.py`)
 - [x] Documented methodology (`docs/`)
 - [ ] DOI'd release (see `docs/ZENODO.md`)
 - [ ] Camera-ready manuscript (this outline → full draft)
