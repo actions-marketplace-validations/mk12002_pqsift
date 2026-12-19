@@ -10,14 +10,15 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
-authors = [{ name = "Mohit Kumar" }]
-maintainers = [{ name = "Mohit Kumar" }]
-keywords = ["cryptography", "post-quantum", "post-quantum-cryptography", "cbom", "cyclonedx", "pqc", "ml-kem", "security", "static-analysis", "sbom", "sarif", "devsecops"]
+authors = [{ name = "Mohit Kumar", email = "101984997+mk12002@users.noreply.github.com" }]
+maintainers = [{ name = "Mohit Kumar", email = "101984997+mk12002@users.noreply.github.com" }]
+keywords = ["cryptography", "post-quantum", "post-quantum-cryptography", "cbom", "cyclonedx", "pqc", "ml-kem", "security", "static-analysis", "sbom", "sarif", "devsecops", "offline"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Intended Audience :: Information Technology",
+    "Intended Audience :: System Administrators",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
@@ -25,8 +26,8 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Topic :: Security",
-    "Topic :: Security :: Cryptography",
     "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Security :: Cryptography",
 ]
 # Runtime dependency policy: standard library ONLY. Every third-party
 # dependency is a supply-chain liability in a security tool. See README.
@@ -55,11 +56,12 @@ docs = [
 pqsift = "pqsift.cli:main"
 
 [project.urls]
-Documentation = "https://mk12002.github.io/pqsift/"
-Changelog = "https://github.com/mk12002/pqsift/blob/main/CHANGELOG.md"
 Homepage = "https://github.com/mk12002/pqsift"
+Documentation = "https://mk12002.github.io/pqsift/"
 Repository = "https://github.com/mk12002/pqsift"
+Changelog = "https://github.com/mk12002/pqsift/blob/main/CHANGELOG.md"
 Issues = "https://github.com/mk12002/pqsift/issues"
+Security = "https://github.com/mk12002/pqsift/security/policy"
 
 [tool.setuptools.packages.find]
 where = ["src"]

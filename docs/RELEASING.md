@@ -1,8 +1,8 @@
 # Releasing pqsift
 
-For the first release, including the one-time setup of PyPI and GitHub, follow the
-[publishing playbook](https://github.com/mk12002/pqsift/blob/main/DISTRIBUTION.md). This page is the
-short version for every release after it.
+For the first release, set up PyPI Trusted Publishing (project `pqsift`, workflow `release.yml`,
+environment `pypi`) and the matching `pypi` environment in GitHub. This page covers every release
+after that.
 
 ## Version numbers
 

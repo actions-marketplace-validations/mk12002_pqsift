@@ -5,8 +5,11 @@ type: software
 authors:
   - family-names: "Kumar"
     given-names: "Mohit"
+    alias: "mk12002"
+    email: "101984997+mk12002@users.noreply.github.com"
+    # orcid: "https://orcid.org/0000-0000-0000-0000"   # add your free ORCID iD from https://orcid.org
 repository-code: "https://github.com/mk12002/pqsift"
-url: "https://github.com/mk12002/pqsift"
+url: "https://mk12002.github.io/pqsift/"
 abstract: >-
   pqsift statically analyzes a codebase, produces a CycloneDX
   Cryptographic Bill of Materials (CBOM), grades every cryptographic usage for

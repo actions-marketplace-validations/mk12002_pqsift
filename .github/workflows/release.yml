@@ -2,7 +2,7 @@ name: release
 
 # Runs when a version tag is pushed (`git tag v0.5.0`). Order: build and test, then PyPI (waits for
 # approval in the "pypi" environment), then the GitHub release and the container image. Nothing is
-# public until PyPI has accepted the files. One-time setup: DISTRIBUTION.md, part D.
+# public until PyPI has accepted the files. One-time setup: docs/RELEASING.md.
 
 on:
   push:

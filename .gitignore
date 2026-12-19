@@ -19,3 +19,6 @@ pqsift_breakdown/
 # Launch drafts and unpublished reports (see DISTRIBUTION.md)
 private/
 site/
+
+# Private launch and promotion playbook (kept local, not published)
+DISTRIBUTION.md

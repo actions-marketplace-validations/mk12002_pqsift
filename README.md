@@ -282,6 +282,21 @@ The most useful thing you can send is a line of real code that pqsift got wrong.
 form takes a minute. New languages and libraries are small, self-contained additions:
 [CONTRIBUTING.md](https://github.com/mk12002/pqsift/blob/main/CONTRIBUTING.md) shows how. If pqsift saved you some work, a star helps others find it.
 
+<!-- toolbox:start -->
+## More tools from the same author
+
+pqsift is one of five open-source security scanners by [Mohit Kumar](https://github.com/mk12002),
+built on the same principles: static analysis, offline by default, SARIF output for code scanning,
+a GitHub Action, and the Apache-2.0 license.
+
+| Tool | The question it answers | Install |
+|---|---|---|
+| [Hornwork](https://github.com/mk12002/Hornwork) | Is this AI agent setup (MCP servers, models, skills, hooks, `CLAUDE.md`) safe to run? | `pip install hornwork` |
+| [Stowscan](https://github.com/mk12002/stowscan) | Is this repository safe to open, install and build? | `pip install stowscan` |
+| [Pipeward](https://github.com/mk12002/pipeward) | Can a pull request take over my CI/CD pipeline and its secrets? | `pip install pipeward` |
+| [Permtrail](https://github.com/mk12002/permtrail) | Who in my Kubernetes cluster can become cluster-admin, and how? | `pip install permtrail` |
+<!-- toolbox:end -->
+
 ## More
 
 [Proof](https://github.com/mk12002/pqsift/blob/main/docs/PROOF.md) · [Reference](https://github.com/mk12002/pqsift/blob/main/docs/reference.md) · [Comparison with other tools](https://github.com/mk12002/pqsift/blob/main/docs/COMPARISON.md) ·
