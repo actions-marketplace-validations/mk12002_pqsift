@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The container image builds again. It was missing from the 0.5.0 release because `.dockerignore` left
+  out `NOTICE`. CI now builds the image on every change.
+
 ## v0.5.0 — 2026-12-20 (accuracy, deadlines, migration plan, pull-request action)
 
 ### The project is now called pqsift

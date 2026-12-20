@@ -12,9 +12,8 @@ finding by urgency, and tells you which migration deadline it falls under.
 ![Runtime deps: 0](https://img.shields.io/badge/runtime%20deps-0-2d7a46)
 ![CycloneDX 1.6](https://img.shields.io/badge/CycloneDX-1.6-2d7a46)
 ![Languages: 12](https://img.shields.io/badge/detectors-12%20languages-8fb4d9)
-<!-- DOI: after archiving the first GitHub release on Zenodo (see docs/ZENODO.md),
-     replace ZENODO_ID below and uncomment:
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.ZENODO_ID.svg)](https://doi.org/10.5281/zenodo.ZENODO_ID) -->
+[![PyPI](https://img.shields.io/pypi/v/pqsift)](https://pypi.org/project/pqsift/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25453446.svg)](https://doi.org/10.5281/zenodo.25453446)
 
 ```bash
 pip install pqsift
