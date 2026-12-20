@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.5.0 — unreleased (accuracy, deadlines, migration plan, pull-request action)
+## v0.5.0 — 2026-12-20 (accuracy, deadlines, migration plan, pull-request action)
 
 ### The project is now called pqsift
 
