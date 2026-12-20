@@ -285,7 +285,7 @@ form takes a minute. New languages and libraries are small, self-contained addit
 <!-- toolbox:start -->
 ## More tools from the same author
 
-pqsift is one of five open-source security scanners by [Mohit Kumar](https://github.com/mk12002),
+pqsift is part of a family of open-source security scanners by [Mohit Kumar](https://github.com/mk12002),
 built on the same principles: static analysis, offline by default, SARIF output for code scanning,
 a GitHub Action, and the Apache-2.0 license.
 
@@ -293,7 +293,6 @@ a GitHub Action, and the Apache-2.0 license.
 |---|---|---|
 | [Hornwork](https://github.com/mk12002/Hornwork) | Is this AI agent setup (MCP servers, models, skills, hooks, `CLAUDE.md`) safe to run? | `pip install hornwork` |
 | [Stowscan](https://github.com/mk12002/stowscan) | Is this repository safe to open, install and build? | `pip install stowscan` |
-| [Pipeward](https://github.com/mk12002/pipeward) | Can a pull request take over my CI/CD pipeline and its secrets? | `pip install pipeward` |
 | [Permtrail](https://github.com/mk12002/permtrail) | Who in my Kubernetes cluster can become cluster-admin, and how? | `pip install permtrail` |
 <!-- toolbox:end -->
 
@@ -304,6 +303,6 @@ a GitHub Action, and the Apache-2.0 license.
 
 ![How a scan works](https://raw.githubusercontent.com/mk12002/pqsift/main/docs/images/architecture.svg)
 
-Made by [Mohit Kumar](https://github.com/mk12002) and contributors, with the help of an AI coding assistant. Apache-2.0, see
+Made by [Mohit Kumar](https://github.com/mk12002) (ORCID [0009-0001-6632-4193](https://orcid.org/0009-0001-6632-4193)) and contributors, with the help of an AI coding assistant. Apache-2.0, see
 [LICENSE](https://github.com/mk12002/pqsift/blob/main/LICENSE) and
 [NOTICE](https://github.com/mk12002/pqsift/blob/main/NOTICE).
