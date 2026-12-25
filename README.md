@@ -6,14 +6,19 @@
 fix it.** pqsift scans a codebase, writes a Cryptographic Bill of Materials (CBOM), ranks every
 finding by urgency, and tells you which migration deadline it falls under.
 
-[![ci](https://github.com/mk12002/pqsift/actions/workflows/ci.yml/badge.svg)](https://github.com/mk12002/pqsift/actions/workflows/ci.yml)
-![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
-![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)
-![Runtime deps: 0](https://img.shields.io/badge/runtime%20deps-0-2d7a46)
-![CycloneDX 1.6](https://img.shields.io/badge/CycloneDX-1.6-2d7a46)
-![Languages: 12](https://img.shields.io/badge/detectors-12%20languages-8fb4d9)
 [![PyPI](https://img.shields.io/pypi/v/pqsift)](https://pypi.org/project/pqsift/)
+[![CI](https://github.com/mk12002/pqsift/actions/workflows/ci.yml/badge.svg)](https://github.com/mk12002/pqsift/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/mk12002/pqsift/badge)](https://scorecard.dev/viewer/?uri=github.com/mk12002/pqsift)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/mk12002/pqsift/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25453446.svg)](https://doi.org/10.5281/zenodo.25453446)
+![Runtime dependencies: 0](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
+![CycloneDX 1.6](https://img.shields.io/badge/CycloneDX-1.6-brightgreen)
+
+**[Documentation](https://mk12002.github.io/pqsift/)** ·
+**[Evidence](https://github.com/mk12002/pqsift/blob/main/docs/PROOF.md)** ·
+[Use it in CI](#use-it-in-ci) ·
+[Security](https://github.com/mk12002/pqsift/blob/main/SECURITY.md)
 
 ```bash
 pip install pqsift
@@ -21,7 +26,7 @@ pqsift .               # writes pqsift-report/report.html
 pqsift plan .          # prints what to change, in order
 ```
 
-**Created by [Mohit Kumar](https://github.com/mk12002).** No server, no account, no runtime dependencies, and a scan never uses the network. A typical project takes seconds to
+No server, no account, no runtime dependencies, and a scan never uses the network. A typical project takes seconds to
 a minute.
 
 <p align="center">
@@ -80,7 +85,7 @@ Outside the US government these are planning references, not law.
   Names that are assembled (`"".join(["m","d","5"])`, `atob("bWQ1")`, reflection) are worked out
   without running anything.
 - **Home-made cryptography:** AES, DES, RC4, MD5, SHA, TEA, ChaCha20, textbook RSA and
-  Diffie-Hellman written out by hand, recognised by their published constants or their shape.
+  Diffie-Hellman written out by hand, recognized by their published constants or their shape.
 - **Names that only mean cryptography:** SSH algorithms, SASL logins such as `SCRAM-SHA-256` and
   `CRAM-MD5`, TLS suites, in any language.
 - **Compiled files:** Linux, Windows and macOS programs, Go and .NET binaries, `.jar`, `.war`,
@@ -95,7 +100,7 @@ Outside the US government these are planning references, not law.
 - **Post-quantum and quantum key usage:** ML-KEM, ML-DSA, SLH-DSA, HQC, hybrids such as
   `X25519MLKEM768`, and clients of the ETSI GS QKD 014 key-delivery interface.
 
-## Use it in GitHub Actions
+## Use it in CI
 
 ```yaml
 name: crypto
@@ -249,10 +254,10 @@ More in [examples/](https://github.com/mk12002/pqsift/tree/main/examples/).
   TLS library negotiates, are invisible to a scan of files.
 - **Container images and live servers are not scanned.** Use the tools in
   [the comparison](https://github.com/mk12002/pqsift/blob/main/docs/COMPARISON.md) for those.
-- **Compiled files are read, not analysed.** pqsift sees imported functions, names and constants,
+- **Compiled files are read, not analyzed.** pqsift sees imported functions, names and constants,
   and key sizes in x86-64 Linux programs. There are no line numbers, Rust symbols are not decoded,
   and a Go program that uses TLS lists everything TLS brings along, at low confidence.
-- **Home-made cryptography is recognised by its constants or shape.** An unusual or disguised
+- **Home-made cryptography is recognized by its constants or shape.** An unusual or disguised
   implementation is missed.
 - **It lists what is used, not whether it is used well.** AES-GCM with a repeated nonce passes here
   and is broken in practice.
@@ -266,20 +271,47 @@ The ranked list of open gaps is in [docs/GAPS.md](https://github.com/mk12002/pqs
 
 ## Security
 
+Report a vulnerability in pqsift privately through
+[GitHub's private reporting](https://github.com/mk12002/pqsift/security/advisories/new), never in a public issue.
+The policy is in [SECURITY.md](https://github.com/mk12002/pqsift/blob/main/SECURITY.md).
+
 A scan makes no network calls (only the optional `pqsift review` does), never runs the code it reads, skips symlinks and refuses to write its
 report through one. Tests prove it: a full scan runs under Python's audit hooks and fails on any
 connection, started program or write outside the output folder. Hostile file names cannot act on your
 terminal, browser or CI log. From a private key
 it reads the public label (algorithm, curve, size) and never the secret; keys are never printed.
 Reports list where your weak cryptography is, so treat them as confidential.
-See [SECURITY.md](https://github.com/mk12002/pqsift/blob/main/SECURITY.md) and the [threat model](https://github.com/mk12002/pqsift/blob/main/docs/THREAT_MODEL.md).
+More in the [threat model](https://github.com/mk12002/pqsift/blob/main/docs/THREAT_MODEL.md).
 
-## Help make it better
+## Documentation
+
+[Proof](https://github.com/mk12002/pqsift/blob/main/docs/PROOF.md) · [Reference](https://github.com/mk12002/pqsift/blob/main/docs/reference.md) · [Comparison with other tools](https://github.com/mk12002/pqsift/blob/main/docs/COMPARISON.md) ·
+[Contributing](https://github.com/mk12002/pqsift/blob/main/CONTRIBUTING.md) · [Changelog](https://github.com/mk12002/pqsift/blob/main/CHANGELOG.md) · [Citation](https://github.com/mk12002/pqsift/blob/main/CITATION.cff)
+
+![How a scan works](https://raw.githubusercontent.com/mk12002/pqsift/main/docs/images/architecture.svg)
+
+## Contributing
 
 The most useful thing you can send is a line of real code that pqsift got wrong. The
 [*Wrong or missed finding*](https://github.com/mk12002/pqsift/issues/new?template=wrong_or_missed.yml)
 form takes a minute. New languages and libraries are small, self-contained additions:
 [CONTRIBUTING.md](https://github.com/mk12002/pqsift/blob/main/CONTRIBUTING.md) shows how. If pqsift saved you some work, a star helps others find it.
+
+## Citation
+
+If you use pqsift in research or tooling, please cite it. GitHub's **Cite this repository** button
+reads [CITATION.cff](https://github.com/mk12002/pqsift/blob/main/CITATION.cff). This DOI always resolves to the latest version:
+
+```bibtex
+@software{kumar_pqsift,
+  author    = {Kumar, Mohit},
+  title     = {pqsift: a cryptography inventory and post-quantum migration scanner},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25453446},
+  url       = {https://github.com/mk12002/pqsift}
+}
+```
 
 <!-- toolbox:start -->
 ## More tools from the same author
@@ -292,16 +324,16 @@ a GitHub Action, and the Apache-2.0 license.
 |---|---|---|
 | [Hornwork](https://github.com/mk12002/Hornwork) | Is this AI agent setup (MCP servers, models, skills, hooks, `CLAUDE.md`) safe to run? | `pip install hornwork` |
 | [Stowscan](https://github.com/mk12002/stowscan) | Is this repository safe to open, install and build? | `pip install stowscan` |
+| [Pipeward](https://github.com/mk12002/pipeward) | Can a pull request take over my CI/CD pipeline and its secrets? | `pip install pipeward` |
 | [Permtrail](https://github.com/mk12002/permtrail) | Who in my Kubernetes cluster can become cluster-admin, and how? | `pip install permtrail` |
 <!-- toolbox:end -->
 
-## More
+## Author and license
 
-[Proof](https://github.com/mk12002/pqsift/blob/main/docs/PROOF.md) · [Reference](https://github.com/mk12002/pqsift/blob/main/docs/reference.md) · [Comparison with other tools](https://github.com/mk12002/pqsift/blob/main/docs/COMPARISON.md) ·
-[Contributing](https://github.com/mk12002/pqsift/blob/main/CONTRIBUTING.md) · [Changelog](https://github.com/mk12002/pqsift/blob/main/CHANGELOG.md) · [Citation](https://github.com/mk12002/pqsift/blob/main/CITATION.cff)
+Created and maintained by [Mohit Kumar](https://github.com/mk12002)
+(ORCID [0009-0001-6632-4193](https://orcid.org/0009-0001-6632-4193)).
 
-![How a scan works](https://raw.githubusercontent.com/mk12002/pqsift/main/docs/images/architecture.svg)
+Licensed under [Apache-2.0](https://github.com/mk12002/pqsift/blob/main/LICENSE). If you redistribute it, keep the [LICENSE](https://github.com/mk12002/pqsift/blob/main/LICENSE) and
+[NOTICE](https://github.com/mk12002/pqsift/blob/main/NOTICE) files.
 
-Made by [Mohit Kumar](https://github.com/mk12002) (ORCID [0009-0001-6632-4193](https://orcid.org/0009-0001-6632-4193)) and contributors, with the help of an AI coding assistant. Apache-2.0, see
-[LICENSE](https://github.com/mk12002/pqsift/blob/main/LICENSE) and
-[NOTICE](https://github.com/mk12002/pqsift/blob/main/NOTICE).
+Built with the help of an AI coding assistant.

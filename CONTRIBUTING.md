@@ -86,7 +86,7 @@ mypy src/pqsift
 
 ## Other places to extend
 
-| To recognise | Edit |
+| To recognize | Edit |
 |---|---|
 | a cipher written out by hand | `WORDS` and `TABLES` in `detectors/primitives_det.py`; compiled files use the same tables |
 | a text operation that hides a name | `python_fold.py` or `source_fold.py`: pure functions only, always bounded |
@@ -98,7 +98,7 @@ Compiled test samples live in `tests/compiled/` next to their source.
 
 ## Checking accuracy
 
-For detector changes, run the labelled benchmark before and after:
+For detector changes, run the labeled benchmark before and after:
 
 ```bash
 git clone https://github.com/Quantum-Core-Institute-Inc/CBOM-Benchmark ../CBOM-Benchmark

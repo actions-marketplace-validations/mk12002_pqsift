@@ -30,7 +30,7 @@ adds a limitation, list it here.
 - A file that `.gitignore` matches is left out even if it was committed anyway.
 - Languages other than Python are matched by pattern, because a parser for each would end the
   zero-dependency rule.
-- Home-made cryptography is recognised by published constants and a few shapes. S-boxes computed at
+- Home-made cryptography is recognized by published constants and a few shapes. S-boxes computed at
   start-up, obfuscated code and unusual designs are missed.
 - Constant folding stops at anything that is not a plain text operation, by design: scanned code is
   never run.

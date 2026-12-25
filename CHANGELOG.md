@@ -1,11 +1,17 @@
 # Changelog
 
-## Unreleased
+All notable changes to pqsift are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
 
 - The container image builds again. It was missing from the 0.5.0 release because `.dockerignore` left
   out `NOTICE`. CI now builds the image on every change.
 
-## v0.5.0 — 2026-12-20 (accuracy, deadlines, migration plan, pull-request action)
+## [0.5.0] — 2026-12-20
+
+*Accuracy, deadlines, migration plan, pull-request action.*
 
 ### The project is now called pqsift
 
@@ -118,7 +124,9 @@ inventory, 68% at the exact line. On CBOM-Benchmark's scored set, 390 of 410 cas
 alarms on its clean files, by our own scorer. See [accuracy notes](docs/ACCURACY_NOTES.md) for what
 that does and does not mean. CI guards both numbers.
 
-## v0.4.0 — 2026-08-01 (product packaging: src-layout, docs site, release pipeline)
+## [0.4.0] — 2026-08-01
+
+*Product packaging: src-layout, docs site, release pipeline.*
 
 Turns the project into an installable, documented software product. No detector or
 scoring behavior changed; all 169 functional tests pass unchanged.
@@ -149,7 +157,9 @@ scoring behavior changed; all 169 functional tests pass unchanged.
   and a self-contained `docs/sample-report.html` served by the docs site.
 - Codebase normalized with `ruff format`; ruff pinned (`>=0.15.21,<0.16`) for reproducible CI.
 
-## v0.3.0 — 2026-08-01 (coverage + lifecycle: 12 languages, config, more policies)
+## [0.3.0] — 2026-08-01
+
+*Coverage + lifecycle: 12 languages, config, more policies.*
 
 - **Three new language detectors**: Ruby (OpenSSL stdlib + gems), PHP
   (`openssl_*`/`hash()`/`password_hash`/Sodium), and Swift (CryptoKit +
@@ -173,7 +183,9 @@ scoring behavior changed; all 169 functional tests pass unchanged.
   reconciled test-count drift; honest `docs/GAPS.md` added.
 - 171 tests (169 pass, 2 Windows-skipped); ruff + mypy + bandit clean.
 
-## v0.2.1 — 2026-07-19 (security hardening)
+## [0.2.1] — 2026-07-19
+
+*Security hardening.*
 
 - **Symlinks are no longer followed.** A file symlink planted in a scanned tree could
   previously be read (and redacted fragments quoted) even if it pointed outside the scan
@@ -195,7 +207,7 @@ scoring behavior changed; all 169 functional tests pass unchanged.
   SVG; `docs/PROJECT_EXPLAINED.md` gains a report screenshot.
 - 153 tests (151 pass, 2 Windows-skipped); ruff, mypy, and Bandit all clean.
 
-## v0.2.0 — 2026-07-14
+## [0.2.0] — 2026-07-14
 
 - **Rust detector**: RustCrypto crates, the `openssl` crate (`Cipher::aes_128_ecb`,
   `Rsa::generate`), and `ring` tokens — the first CBOM scanner coverage for Rust that we
@@ -217,7 +229,7 @@ scoring behavior changed; all 169 functional tests pass unchanged.
   `SSLProtocol +TLSv1` enable-tokens are now detected.
 - 138 tests, ruff + mypy clean.
 
-## v0.1.0 — 2026-07-14
+## [0.1.0] — 2026-07-14
 
 Initial release.
 

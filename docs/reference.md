@@ -70,7 +70,7 @@ pqsift review . --provider ollama --model MODEL   # on your own computer, no key
 | Option | Default | Meaning |
 |---|---|---|
 | `--provider` | `PQSIFT_AI_PROVIDER`, or the only one with a key | who to ask |
-| `--model` | `PQSIFT_AI_MODEL` | required; pqsift has no favourite |
+| `--model` | `PQSIFT_AI_MODEL` | required; pqsift has no favorite |
 | `--base-url` | `PQSIFT_AI_BASE_URL` | another address for the provider |
 | `--limit N` | 20 | how many findings, most urgent first; five per request |
 | `--include-tests` | off | also review findings in tests |
