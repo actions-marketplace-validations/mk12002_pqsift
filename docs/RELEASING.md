@@ -7,10 +7,10 @@ after that.
 ## Version numbers
 
 While the version starts with 0, a new minor version (0.6.0) may change options, scores or output, and
-the changelog says how. A patch version (0.5.1) only fixes things.
+the changelog says how. A patch version (0.6.1) only fixes things.
 
 The version is in four files, and a test fails if they differ: `pyproject.toml`,
-`src/pqsift/__init__.py`, `CITATION.cff` and `server.json`. The examples with `@vX.Y.Z` or `rev:` in
+`src/pqsift/__init__.py`, `CITATION.cff` and `server.json`. `space/worker.js` has it too. The examples with `@vX.Y.Z` or `rev:` in
 the README and in `docs/` have to follow.
 
 ## Steps
@@ -61,6 +61,15 @@ gh attestation verify pqsift-X.Y.Z-py3-none-any.whl --repo mk12002/pqsift
 
 A version number can be used only once on PyPI. If a release is broken, yank it there and publish the
 next patch version.
+
+## The browser demo
+
+Once the new version is on PyPI, upload the `space/` folder. The page installs that exact version, so
+uploading earlier breaks the demo. `PQSIFT` in `space/worker.js` holds the version, and a test checks it.
+
+```bash
+hf upload mk12002/pqsift space . --repo-type space
+```
 
 ## The website
 

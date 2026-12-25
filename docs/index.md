@@ -17,7 +17,7 @@ No server, no account, no runtime dependencies, and a scan never uses the networ
 - **Deadlines** from NIST IR 8547, including the 2030 date for post-quantum key establishment
 - **Pull requests** judged only on what they add, with a ready GitHub Action
 - **Optional AI review** with the provider you choose, or a model on your own computer
-- **CycloneDX 1.6**, SARIF, HTML and Markdown output, identical on every run
+- **CycloneDX 1.6 or 1.7**, SARIF, HTML and Markdown output, identical on every run
 
 [See it on real projects](PROOF.md){ .md-button .md-button--primary }
 [Open a sample report](sample-report.html){ .md-button }

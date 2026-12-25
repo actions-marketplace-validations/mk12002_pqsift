@@ -84,7 +84,7 @@ measured in every version, as depth-1 clones; current versions will give somewha
 | CPython 3.11 standard library | 2,393 | 212 | 77 | 16 | 56 | 51 | 0% |
 
 Counts rose for `age` and `paramiko` because SSH algorithm names and public keys inside source code
-are now recognised. Among the finds in `paramiko` are Diffie-Hellman primes written out in its source:
+are now recognized. Among the finds in `paramiko` are Diffie-Hellman primes written out in its source:
 2048 and 4096 bits, and a 1024-bit one in a test. The standard library took 21 seconds on one laptop.
 
 **Compiled programs.** We ran the reader over 1,001 programs and libraries of Git for Windows and

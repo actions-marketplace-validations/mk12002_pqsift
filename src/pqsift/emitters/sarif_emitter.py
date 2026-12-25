@@ -137,6 +137,7 @@ def emit(cbom: CBOM) -> str:
                     }
                 },
                 "results": [_result(f, mandate, seen) for f in findings],
+                "properties": {"coverage": cbom.coverage},
             }
         ],
     }

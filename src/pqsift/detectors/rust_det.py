@@ -64,6 +64,7 @@ _CRATES: dict[str, Parsed] = {
     "pqcrypto_kyber": Parsed("ML-KEM", _KEX),
     "pqcrypto_dilithium": Parsed("ML-DSA", _SIG),
     "pqcrypto_sphincsplus": Parsed("SLH-DSA", _SIG),
+    "pqcrypto_rainbow": Parsed("RAINBOW", _SIG),
     "pqcrypto_falcon": Parsed("FN-DSA", _SIG),
     "fips203": Parsed("ML-KEM", _KEX),
     "fips204": Parsed("ML-DSA", _SIG),

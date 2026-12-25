@@ -1,6 +1,6 @@
 name: release
 
-# Runs when a version tag is pushed (`git tag v0.5.0`). Order: build and test, then PyPI (waits for
+# Runs when a version tag is pushed (`git tag v0.6.0`). Order: build and test, then PyPI (waits for
 # approval in the "pypi" environment), then the GitHub release and the container image. Nothing is
 # public until PyPI has accepted the files. One-time setup: docs/RELEASING.md.
 
@@ -48,6 +48,7 @@ jobs:
       # lets anyone check that a download was built here, from this commit:
       #   gh attestation verify pqsift-*.whl --repo <owner>/pqsift
       - name: Attest build provenance
+        id: provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
@@ -55,6 +56,15 @@ jobs:
         with:
           name: dist
           path: dist/*
+      # Attached to the GitHub release, so a download can be checked without asking GitHub.
+      - name: Keep the signed provenance for the release
+        env:
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: mkdir -p provenance && cp "$BUNDLE" "provenance/pqsift-$GITHUB_REF_NAME.intoto.jsonl"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: provenance
+          path: provenance/
 
   pypi:
     needs: build
@@ -83,11 +93,15 @@ jobs:
         with:
           name: dist
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: provenance
+          path: provenance
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+          gh release create "$GITHUB_REF_NAME" dist/* provenance/* --verify-tag \
             --title "pqsift $GITHUB_REF_NAME" --notes-file ".github/releases/$GITHUB_REF_NAME.md"
 
   image:

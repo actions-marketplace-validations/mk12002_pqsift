@@ -22,7 +22,6 @@ from typing import NamedTuple
 
 from pqsift.core.deadlines import MANDATES, Mandate, due_text, key_establishment
 from pqsift.core.models import CBOM, Confidence, Finding, Priority
-from pqsift.core.severity import readiness_score
 from pqsift.core.text import in_tests, printable
 from pqsift.rules.guidance import replacement_for, subject_of
 
@@ -136,6 +135,22 @@ a { color: var(--link); }
 footer { margin-top: 48px; font-size: 13px; color: var(--muted);
          border-top: 1px solid var(--border); padding-top: 16px; }
 footer ul { padding-left: 18px; }
+.score .value { flex: none; }
+.tablewrap:focus-visible, a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+@media (max-width: 600px) {
+  .wrap { padding: 20px 14px 40px; }
+  .score { flex-direction: column; align-items: flex-start; }
+}
+@media print {
+  :root { --bg: #ffffff; --surface: #ffffff; --surface-2: #f2f2f2; --text: #000000; --muted: #444444;
+    --border: #bbbbbb; --line: #cccccc; --accent: #24425f; --link: #1d4f8b; --p0: #b3261e;
+    --p1: #8f4a00; --p2: #6b5500; --p3: #3b5a87; --ok: #1f6340; --badge-text: #ffffff;
+    --snippet-bg: #f4f4f4; }
+  body { font-size: 11pt; } .wrap { max-width: none; padding: 0; } .tablewrap { overflow: visible; }
+  .badge, .meter span { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .place, .card, tr { break-inside: avoid; } h2, summary { break-after: avoid; }
+  .snippet { white-space: pre-wrap; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .card, .finding { transition: border-color 120ms ease; }
 }
@@ -182,7 +197,6 @@ def emit(cbom: CBOM) -> str:
     """Render the complete self-contained HTML report."""
     findings = cbom.sorted_findings()
     counts = cbom.priority_counts()
-    score = readiness_score(findings)
     accepted = [f for f in findings if f.accepted_reason is not None]
     active = [f for f in findings if f.accepted_reason is None]
     hndl_count = sum(1 for f in active if f.assessment.hndl_relevant)
@@ -209,16 +223,21 @@ def emit(cbom: CBOM) -> str:
         f"Generated: {_e(cbom.generated_at)} · pqsift v{_e(cbom.tool_version)} · "
         f"{cbom.stats.files_scanned} files scanned"
         + (f", {cbom.stats.files_skipped} skipped" if cbom.stats.files_skipped else "")
-        + "</div></header>"
+        + "</div></header><main>"
     )
 
     # -- executive summary -------------------------------------------------------
     parts.append("<h2>Executive summary</h2>")
+    shown = '<span style="font-size:24px">Not analyzed</span>'
+    if cbom.readiness is not None:
+        shown = f'{cbom.readiness}<span style="font-size:22px">/100{cbom.urgent}</span>'
+    parts.append(_coverage_section(cbom))
     parts.append(
-        f'<div class="score"><div class="value">{score}<span style="font-size:22px">/100</span></div>'
+        f'<div class="score"><div class="value">{shown}</div>'
         '<div class="explain"><strong>Post-quantum readiness score.</strong> '
-        "Computed as 100 × (1 − severity-weighted share of findings), weights "
-        "P0=1.0, P1=0.6, P2=0.3, P3=0.1, compliant=0; findings accepted in "
+        "Computed as a ceiling × (1 − severity-weighted share of findings), weights "
+        "P0=1.0, P1=0.6, P2=0.3, P3=0.1, compliant=0. The ceiling is 49 while "
+        "a P0 finding is open, 74 for P1, 89 for P2, 99 for P3, else 100. Findings accepted in "
         "pqsift.toml are excluded. It measures the composition of the "
         "cryptography pqsift could see — it is not a probability of "
         "compromise, and it cannot account for code static analysis cannot see."
@@ -232,7 +251,9 @@ def emit(cbom: CBOM) -> str:
         )
     parts.append("</div>")
 
-    if hndl_count:
+    if cbom.coverage == "none":
+        pass  # no claim about what was not looked at
+    elif hndl_count:
         parts.append(
             f'<div class="headline">{hndl_count} quantum-vulnerable key-establishment or '
             "asymmetric-encryption usage(s) create <strong>harvest-now-decrypt-later</strong> "
@@ -274,7 +295,9 @@ def emit(cbom: CBOM) -> str:
         parts.append(_busiest_files(actionable))
     else:
         parts.append(
-            "<p>No actionable findings — everything detected is quantum-resistant "
+            "<p>Nothing was analyzed.</p>"
+            if cbom.coverage == "none"
+            else "<p>No actionable findings — everything detected is quantum-resistant "
             "and classically secure.</p>"
         )
 
@@ -284,8 +307,8 @@ def emit(cbom: CBOM) -> str:
     for finding in findings:
         by_detector.setdefault(finding.asset.detector, []).append(finding)
     parts.append(
-        '<div class="tablewrap"><table><thead><tr><th>Detector</th><th>Assets</th>'
-        "<th>Worst priority</th></tr></thead><tbody>"
+        '<div class="tablewrap" tabindex="0" role="region" aria-label="Findings by detector"><table><thead><tr><th scope="col">Detector</th><th scope="col">Assets</th>'
+        '<th scope="col">Worst priority</th></tr></thead><tbody>'
     )
     for detector in sorted(by_detector):
         group = by_detector[detector]
@@ -315,7 +338,7 @@ def emit(cbom: CBOM) -> str:
 
     # -- methodology & limitations ------------------------------------------------------
     parts.append(
-        "<footer><p>Made with pqsift, created by Mohit Kumar.</p>"
+        "</main><footer><p>Made with pqsift, created by Mohit Kumar.</p>"
         "<strong>Methodology &amp; limitations.</strong>"
         "<ul>"
         "<li>Every finding traces to a concrete matched pattern at a real file and line; "
@@ -346,6 +369,24 @@ def emit(cbom: CBOM) -> str:
     return "".join(parts) + "\n"
 
 
+def _coverage_section(cbom: CBOM) -> str:
+    """What the numbers below do not cover."""
+    if cbom.coverage == "none":
+        return (
+            '<div class="headline"><strong>Nothing was analyzed.</strong> No source, configuration '
+            "or program that pqsift reads was found, so this result says nothing about the "
+            "project.</div>"
+        )
+    missed = [*cbom.stats.skipped_reasons, *cbom.stats.partly_read]
+    if not missed:
+        return ""
+    items = "".join(f"<li><code>{_e(reason)}</code></li>" for reason in missed)
+    return (
+        f'<details class="finding"><summary><strong>Partial result:</strong> {len(missed)} '
+        f"file(s) not fully read</summary><ul>{items}</ul></details>"
+    )
+
+
 def _deadline_section(cbom: CBOM, active: list[Finding]) -> str:
     """Key-establishment progress and how many findings fall due when."""
     mandate = MANDATES[cbom.mandate]
@@ -367,8 +408,8 @@ def _deadline_section(cbom: CBOM, active: list[Finding]) -> str:
     if due:
         parts.append(
             f"<p>Schedule: {_e(mandate.name)} ({_e(mandate.basis)}).</p>"
-            '<div class="tablewrap"><table><thead><tr><th>Last acceptable day</th>'
-            "<th>Findings</th></tr></thead><tbody>"
+            '<div class="tablewrap" tabindex="0" role="region" aria-label="Migration deadlines"><table><thead><tr><th scope="col">Last acceptable day</th>'
+            '<th scope="col">Findings</th></tr></thead><tbody>'
         )
         for when in sorted(due, key=lambda d: (d != "now", str(d))):
             label = "Already unsafe: replace now" if when == "now" else when
@@ -417,8 +458,8 @@ def _groups(findings: list[Finding]) -> list[_Group]:
 
 def _overview(groups: list[_Group], mandate: Mandate) -> str:
     rows = [
-        '<div class="tablewrap"><table><thead><tr><th>Priority</th><th>Algorithm</th>'
-        "<th>Used in</th><th>Deadline</th><th>Replace with</th></tr></thead><tbody>"
+        '<div class="tablewrap" tabindex="0" role="region" aria-label="What to change"><table><thead><tr><th scope="col">Priority</th><th scope="col">Algorithm</th>'
+        '<th scope="col">Used in</th><th scope="col">Deadline</th><th scope="col">Replace with</th></tr></thead><tbody>'
     ]
     for group in groups:
         rows.append(
@@ -441,8 +482,8 @@ def _busiest_files(actionable: list[Finding]) -> str:
         files.setdefault(finding.asset.file_path, []).append(finding)
     busiest = sorted(files.items(), key=lambda item: (-len(item[1]), item[0]))[:10]
     rows = [
-        '<h3>Files with the most findings</h3><div class="tablewrap"><table><thead><tr>'
-        "<th>File</th><th>Findings</th><th>Algorithms</th></tr></thead><tbody>"
+        '<h3>Files with the most findings</h3><div class="tablewrap" tabindex="0" role="region" aria-label="Files with the most findings"><table><thead><tr>'
+        '<th scope="col">File</th><th scope="col">Findings</th><th scope="col">Algorithms</th></tr></thead><tbody>'
     ]
     for name, found in busiest:
         algorithms = sorted({f.asset.algorithm for f in found})

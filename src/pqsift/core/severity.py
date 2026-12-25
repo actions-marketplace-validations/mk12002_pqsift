@@ -61,6 +61,16 @@ _SCORE_WEIGHTS: dict[Priority, float] = {
     Priority.NONE: 0.0,
 }
 
+#: The highest score a project can have while a finding of this priority is open.
+#: Without a ceiling, more SHA-256 calls would hide an RSA key.
+_SCORE_CEILING: dict[Priority, int] = {
+    Priority.P0: 49,
+    Priority.P1: 74,
+    Priority.P2: 89,
+    Priority.P3: 99,
+    Priority.NONE: 100,
+}
+
 
 def effective_family(asset: CryptoAsset, info: AlgorithmInfo) -> Family:
     """Family used for scoring: the detector's usage context wins over the table.
@@ -138,6 +148,9 @@ def assess(asset: CryptoAsset, info: AlgorithmInfo) -> Assessment:
             f"{weak_parameters(asset)} {asset.algorithm} is below the 112-bit security floor "
             "and already disallowed by NIST, independent of quantum computing."
         )
+    elif c == ClassicalStatus.UNKNOWN:
+        priority = Priority.P3
+        justification = f"{asset.parameter_set or asset.algorithm} is {info.notes}"
     elif c in (ClassicalStatus.BROKEN, ClassicalStatus.BROKEN_USAGE):
         priority = Priority.P0
         if c == ClassicalStatus.BROKEN_USAGE:
@@ -167,6 +180,11 @@ def assess(asset: CryptoAsset, info: AlgorithmInfo) -> Assessment:
             f"{asset.algorithm} {family.value} is broken by Shor's algorithm; migrate "
             "before quantum capability arrives (no harvest-now-decrypt-later capture value)."
         )
+        if asset.algorithm == "ECDSA" and asset.usage_family is None and asset.material is None:
+            justification += (
+                " The code does not say what this elliptic-curve key is for: if it agrees on "
+                "keys (ECDH) rather than signs, treat it as P0."
+            )
     elif c == ClassicalStatus.DEPRECATED:
         priority = Priority.P2
         justification = (
@@ -224,16 +242,20 @@ def unknown_assessment(asset: CryptoAsset, reason: str) -> Assessment:
 def readiness_score(findings: list[Finding]) -> int:
     """Post-quantum readiness score, 0-100, transparently computed.
 
-    Formula: ``100 * (1 - sum(weight(priority)) / count(findings))`` with
-    weights P0=1.0, P1=0.6, P2=0.3, P3=0.1, compliant=0. An empty scan (no
+    Formula: ``ceiling * (1 - sum(weight(priority)) / count(findings))`` with
+    weights P0=1.0, P1=0.6, P2=0.3, P3=0.1, compliant=0. The ceiling is 49
+    while a P0 finding is open, else 74 for P1, 89 for P2, 99 for P3 and 100.
+    It keeps harmless calls from hiding a serious one. An empty scan (no
     crypto found) scores 100 — there is nothing to migrate. Findings marked
     accepted in pqsift.toml are excluded entirely (they are consciously
     owned risks, and the acceptance reason is visible in every report). The
     formula is printed alongside the score in every report; it measures the
     severity-weighted share of findings, not real-world breach likelihood.
+    Gate on priorities (``--fail-on``), never on the score.
     """
     active = [f for f in findings if f.accepted_reason is None]
     if not active:
         return 100
     penalty = sum(_SCORE_WEIGHTS[f.assessment.priority] for f in active)
-    return round(100 * (1 - penalty / len(active)))
+    ceiling = min(_SCORE_CEILING[f.assessment.priority] for f in active)
+    return round(ceiling * (1 - penalty / len(active)))

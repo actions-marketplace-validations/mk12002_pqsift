@@ -16,50 +16,51 @@ one laptop, and no scan crashed.
 
 | Project | Language | Files | Findings | P0 | P1 | P2 | Score | Post-quantum | Time |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| [ansible/ansible](https://github.com/ansible/ansible/tree/22fb71e037) | Python | 5,938 | 103 | 36 | 20 | 2 | 53 | 0% | 9 s |
-| [apache/kafka](https://github.com/apache/kafka/tree/8024750df3) | Java | 7,726 | 117 | 9 | 16 | 4 | 83 | 0% | 34 s |
-| [apache/tomcat](https://github.com/apache/tomcat/tree/11dab07897) | Java | 5,430 | 169 | 43 | 45 | 10 | 57 | 0% | 18 s |
-| [bitcoin/bitcoin](https://github.com/bitcoin/bitcoin/tree/e5c0f0b3ee) | C++ | 3,088 | 354 | 5 | 211 | 2 | 63 | 0% | 29 s |
-| [bitwarden/clients](https://github.com/bitwarden/clients/tree/1f16249a11) | TypeScript | 10,614 | 223 | 14 | 110 | 12 | 63 | 0% | 58 s |
-| [bitwarden/server](https://github.com/bitwarden/server/tree/20fcad1108) | C# | 9,098 | 178 | 127 | 14 | 0 | 24 | 0% | 73 s |
-| [caddyserver/caddy](https://github.com/caddyserver/caddy/tree/23ef0d17ec) | Go | 780 | 102 | 39 | 21 | 4 | 48 | 7% | 4 s |
-| [certbot/certbot](https://github.com/certbot/certbot/tree/732c3c759b) | Python | 1,253 | 311 | 195 | 74 | 6 | 22 | 0% | 4 s |
-| [curl/curl](https://github.com/curl/curl/tree/81280b3fb3) | C | 4,745 | 177 | 48 | 17 | 26 | 63 | 0% | 17 s |
-| [denoland/deno](https://github.com/denoland/deno/tree/e619bfc688) | Rust | 14,756 | 1,200 | 198 | 311 | 56 | 67 | 29% | 58 s |
-| [discourse/discourse](https://github.com/discourse/discourse/tree/389f12f9f3) | Ruby | 28,428 | 346 | 148 | 30 | 13 | 51 | 0% | 118 s |
-| [django/django](https://github.com/django/django/tree/7045038d1c) | Python | 7,036 | 85 | 25 | 0 | 6 | 67 |  | 22 s |
-| [duplicati/duplicati](https://github.com/duplicati/duplicati/tree/b2dede2c8f) | C# | 3,511 | 156 | 46 | 19 | 6 | 62 | 0% | 19 s |
-| [gogs/gogs](https://github.com/gogs/gogs/tree/43bf2190ee) | Go | 1,240 | 92 | 18 | 25 | 4 | 63 | 0% | 7 s |
-| [hashicorp/vault](https://github.com/hashicorp/vault/tree/1dbd3f21bc) | Go | 9,662 | 1,031 | 183 | 444 | 22 | 56 | 8% | 39 s |
+| [ansible/ansible](https://github.com/ansible/ansible/tree/22fb71e037) | Python | 5,938 | 103 | 36 | 20 | 2 | 26 | 0% | 9 s |
+| [apache/kafka](https://github.com/apache/kafka/tree/8024750df3) | Java | 7,726 | 117 | 9 | 16 | 4 | 41 | 0% | 34 s |
+| [apache/tomcat](https://github.com/apache/tomcat/tree/11dab07897) | Java | 5,430 | 169 | 43 | 45 | 10 | 28 | 0% | 18 s |
+| [bitcoin/bitcoin](https://github.com/bitcoin/bitcoin/tree/e5c0f0b3ee) | C++ | 3,088 | 354 | 5 | 211 | 2 | 31 | 0% | 29 s |
+| [bitwarden/clients](https://github.com/bitwarden/clients/tree/1f16249a11) | TypeScript | 10,614 | 223 | 14 | 110 | 12 | 31 | 0% | 58 s |
+| [bitwarden/server](https://github.com/bitwarden/server/tree/20fcad1108) | C# | 9,098 | 178 | 127 | 14 | 0 | 12 | 0% | 73 s |
+| [caddyserver/caddy](https://github.com/caddyserver/caddy/tree/23ef0d17ec) | Go | 780 | 102 | 39 | 21 | 4 | 24 | 7% | 4 s |
+| [certbot/certbot](https://github.com/certbot/certbot/tree/732c3c759b) | Python | 1,253 | 311 | 195 | 74 | 6 | 11 | 0% | 4 s |
+| [curl/curl](https://github.com/curl/curl/tree/81280b3fb3) | C | 4,745 | 177 | 48 | 17 | 26 | 31 | 0% | 17 s |
+| [denoland/deno](https://github.com/denoland/deno/tree/e619bfc688) | Rust | 14,756 | 1,200 | 198 | 311 | 56 | 33 | 29% | 58 s |
+| [discourse/discourse](https://github.com/discourse/discourse/tree/389f12f9f3) | Ruby | 28,428 | 346 | 148 | 30 | 13 | 25 | 0% | 118 s |
+| [django/django](https://github.com/django/django/tree/7045038d1c) | Python | 7,036 | 85 | 25 | 0 | 6 | 33 |  | 22 s |
+| [duplicati/duplicati](https://github.com/duplicati/duplicati/tree/b2dede2c8f) | C# | 3,511 | 156 | 46 | 19 | 6 | 30 | 0% | 19 s |
+| [gogs/gogs](https://github.com/gogs/gogs/tree/43bf2190ee) | Go | 1,240 | 92 | 18 | 25 | 4 | 31 | 0% | 7 s |
+| [hashicorp/vault](https://github.com/hashicorp/vault/tree/1dbd3f21bc) | Go | 9,662 | 1,031 | 183 | 444 | 22 | 27 | 8% | 39 s |
 | [heartcombo/devise](https://github.com/heartcombo/devise/tree/05811fb836) | Ruby | 275 | 10 | 0 | 0 | 0 | 100 |  | 1 s |
-| [jellyfin/jellyfin](https://github.com/jellyfin/jellyfin/tree/27d2979675) | C# | 2,704 | 12 | 6 | 0 | 1 | 48 |  | 10 s |
-| [krzyzanowskim/CryptoSwift](https://github.com/krzyzanowskim/CryptoSwift/tree/c7987723fe) | Swift | 198 | 348 | 79 | 14 | 48 | 71 | 0% | 1 s |
-| [laravel/framework](https://github.com/laravel/framework/tree/c2dfbabc62) | PHP | 3,534 | 137 | 55 | 1 | 4 | 59 | 0% | 47 s |
-| [libssh2/libssh2](https://github.com/libssh2/libssh2/tree/c21c2cba65) | C | 529 | 388 | 69 | 172 | 36 | 53 | 13% | 3 s |
-| [mastodon/mastodon](https://github.com/mastodon/mastodon/tree/80261bcaf4) | Ruby | 10,151 | 109 | 35 | 17 | 1 | 58 | 0% | 25 s |
-| [nextauthjs/next-auth](https://github.com/nextauthjs/next-auth/tree/a1a16a5a77) | TypeScript | 1,301 | 18 | 2 | 0 | 0 | 89 | 0% | 3 s |
-| [nextcloud/server](https://github.com/nextcloud/server/tree/2c6cd7cd89) | PHP | 18,091 | 602 | 272 | 194 | 5 | 35 | 0% | 134 s |
-| [nginx/nginx](https://github.com/nginx/nginx/tree/8e0218bdef) | C | 544 | 69 | 25 | 0 | 12 | 59 |  | 7 s |
-| [openssh/openssh-portable](https://github.com/openssh/openssh-portable/tree/30708019cd) | C | 917 | 693 | 89 | 306 | 15 | 60 | 60% | 7 s |
-| [OpenVPN/openvpn](https://github.com/OpenVPN/openvpn/tree/cb784691ff) | C | 559 | 156 | 32 | 34 | 19 | 63 | 0% | 7 s |
-| [pallets/werkzeug](https://github.com/pallets/werkzeug/tree/0f43c6ebd4) | Python | 294 | 15 | 1 | 0 | 0 | 93 | 0% | 1 s |
-| [panva/jose](https://github.com/panva/jose/tree/58bb92ae61) | TypeScript | 359 | 680 | 56 | 142 | 14 | 79 | 0% | 1 s |
-| [rails/rails](https://github.com/rails/rails/tree/d3b65de960) | Ruby | 5,049 | 197 | 105 | 1 | 3 | 46 |  | 21 s |
-| [redis/redis](https://github.com/redis/redis/tree/73407d8d86) | C | 1,959 | 21 | 16 | 0 | 0 | 24 | 0% | 21 s |
-| [rustls/rustls](https://github.com/rustls/rustls/tree/8f38b3d3af) | Rust | 1,054 | 880 | 295 | 362 | 2 | 42 | 11% | 4 s |
-| [saltstack/salt](https://github.com/saltstack/salt/tree/e25996f4fc) | Python | 6,060 | 418 | 106 | 139 | 7 | 54 | 0% | 31 s |
-| [schollz/croc](https://github.com/schollz/croc/tree/dd08c4b19e) | Go | 643 | 118 | 6 | 12 | 0 | 89 | 0% | 3 s |
-| [signalapp/libsignal](https://github.com/signalapp/libsignal/tree/ed4fb2a9f2) | Rust | 1,869 | 295 | 8 | 24 | 11 | 91 | 88% | 11 s |
-| [signalapp/Signal-iOS](https://github.com/signalapp/Signal-iOS/tree/8bbac78671) | Swift | 4,670 | 75 | 4 | 9 | 0 | 87 | 0% | 23 s |
-| [spring-projects/spring-security](https://github.com/spring-projects/spring-security/tree/d0147e38e3) | Java | 7,367 | 455 | 67 | 191 | 2 | 60 | 0% | 22 s |
-| [thunderbird/thunderbird-android](https://github.com/thunderbird/thunderbird-android/tree/e22ff4c6b7) | Kotlin | 8,649 | 40 | 6 | 7 | 8 | 68 |  | 28 s |
-| [vapor/jwt-kit](https://github.com/vapor/jwt-kit/tree/d68e5414a4) | Swift | 147 | 96 | 12 | 59 | 0 | 51 | 0% | 1 s |
-| [WordPress/WordPress](https://github.com/WordPress/WordPress/tree/118f68d8ba) | PHP | 5,312 | 366 | 149 | 129 | 6 | 38 | 0% | 76 s |
+| [jellyfin/jellyfin](https://github.com/jellyfin/jellyfin/tree/27d2979675) | C# | 2,704 | 12 | 6 | 0 | 1 | 23 |  | 10 s |
+| [krzyzanowskim/CryptoSwift](https://github.com/krzyzanowskim/CryptoSwift/tree/c7987723fe) | Swift | 198 | 348 | 79 | 14 | 48 | 35 | 0% | 1 s |
+| [laravel/framework](https://github.com/laravel/framework/tree/c2dfbabc62) | PHP | 3,534 | 137 | 55 | 1 | 4 | 29 | 0% | 47 s |
+| [libssh2/libssh2](https://github.com/libssh2/libssh2/tree/c21c2cba65) | C | 529 | 388 | 69 | 172 | 36 | 26 | 13% | 3 s |
+| [mastodon/mastodon](https://github.com/mastodon/mastodon/tree/80261bcaf4) | Ruby | 10,151 | 109 | 35 | 17 | 1 | 28 | 0% | 25 s |
+| [nextauthjs/next-auth](https://github.com/nextauthjs/next-auth/tree/a1a16a5a77) | TypeScript | 1,301 | 18 | 2 | 0 | 0 | 44 | 0% | 3 s |
+| [nextcloud/server](https://github.com/nextcloud/server/tree/2c6cd7cd89) | PHP | 18,091 | 602 | 272 | 194 | 5 | 17 | 0% | 134 s |
+| [nginx/nginx](https://github.com/nginx/nginx/tree/8e0218bdef) | C | 544 | 69 | 25 | 0 | 12 | 29 |  | 7 s |
+| [openssh/openssh-portable](https://github.com/openssh/openssh-portable/tree/30708019cd) | C | 917 | 693 | 89 | 306 | 15 | 29 | 60% | 7 s |
+| [OpenVPN/openvpn](https://github.com/OpenVPN/openvpn/tree/cb784691ff) | C | 559 | 156 | 32 | 34 | 19 | 31 | 0% | 7 s |
+| [pallets/werkzeug](https://github.com/pallets/werkzeug/tree/0f43c6ebd4) | Python | 294 | 15 | 1 | 0 | 0 | 46 | 0% | 1 s |
+| [panva/jose](https://github.com/panva/jose/tree/58bb92ae61) | TypeScript | 359 | 680 | 56 | 142 | 14 | 39 | 0% | 1 s |
+| [rails/rails](https://github.com/rails/rails/tree/d3b65de960) | Ruby | 5,049 | 197 | 105 | 1 | 3 | 23 |  | 21 s |
+| [redis/redis](https://github.com/redis/redis/tree/73407d8d86) | C | 1,959 | 21 | 16 | 0 | 0 | 12 | 0% | 21 s |
+| [rustls/rustls](https://github.com/rustls/rustls/tree/8f38b3d3af) | Rust | 1,054 | 880 | 295 | 362 | 2 | 20 | 11% | 4 s |
+| [saltstack/salt](https://github.com/saltstack/salt/tree/e25996f4fc) | Python | 6,060 | 418 | 106 | 139 | 7 | 26 | 0% | 31 s |
+| [schollz/croc](https://github.com/schollz/croc/tree/dd08c4b19e) | Go | 643 | 118 | 6 | 12 | 0 | 44 | 0% | 3 s |
+| [signalapp/libsignal](https://github.com/signalapp/libsignal/tree/ed4fb2a9f2) | Rust | 1,869 | 295 | 8 | 24 | 11 | 45 | 88% | 11 s |
+| [signalapp/Signal-iOS](https://github.com/signalapp/Signal-iOS/tree/8bbac78671) | Swift | 4,670 | 75 | 4 | 9 | 0 | 43 | 0% | 23 s |
+| [spring-projects/spring-security](https://github.com/spring-projects/spring-security/tree/d0147e38e3) | Java | 7,367 | 455 | 67 | 191 | 2 | 29 | 0% | 22 s |
+| [thunderbird/thunderbird-android](https://github.com/thunderbird/thunderbird-android/tree/e22ff4c6b7) | Kotlin | 8,649 | 40 | 6 | 7 | 8 | 33 |  | 28 s |
+| [vapor/jwt-kit](https://github.com/vapor/jwt-kit/tree/d68e5414a4) | Swift | 147 | 96 | 12 | 59 | 0 | 25 | 0% | 1 s |
+| [WordPress/WordPress](https://github.com/WordPress/WordPress/tree/118f68d8ba) | PHP | 5,312 | 366 | 149 | 129 | 6 | 18 | 0% | 76 s |
 
 **How to read the table.** *P0* is unsafe today or can be recorded now and decrypted later, *P1* are
 signatures a quantum computer will break, *P2* is outdated. *Score* is the readiness score from 0 to
 100. *Post-quantum* is the share of key establishment that already uses ML-KEM or a hybrid; it is
 empty when a project establishes no keys itself.
+The scan ran with version 0.5. Scores were converted to the 0.6 formula from its counts, so a few may be off by one.
 
 **A low score is not a security hole.** Most findings here are ordinary RSA and elliptic-curve
 cryptography that is fine today and has a deadline. Many are in tests: the report says how many.

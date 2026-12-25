@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pqsift"
-version = "0.5.0"
+version = "0.6.0"
 description = "Find the cryptography in your code, see what quantum computers will break, and get a plan to fix it. Offline CBOM scanner for 12 languages."
 readme = "README.md"
 requires-python = ">=3.11"

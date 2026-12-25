@@ -17,7 +17,7 @@
   <!-- Q1 broken today -->
   <rect x="310" y="168" width="360" height="52" rx="10" fill="#181825" stroke="#f38ba8"/>
   <text x="490" y="190" fill="#cdd6f4" font-size="13.5" font-weight="700" text-anchor="middle">Broken today, no quantum needed?</text>
-  <text x="490" y="208" fill="#7f849c" font-size="11" text-anchor="middle">MD5 · SHA-1 · DES · RC4 · RSA-1024 · ECB mode</text>
+  <text x="490" y="208" fill="#7f849c" font-size="11" text-anchor="middle">MD5 · SHA-1 · DES · RC4 · RSA-1024 · ECB · SIKE</text>
   <line x1="490" y1="138" x2="490" y2="164" stroke="#cdd6f4" stroke-width="2" marker-end="url(#arr)"/>
 
   <!-- P0 today -->

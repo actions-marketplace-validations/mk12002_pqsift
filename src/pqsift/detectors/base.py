@@ -342,7 +342,7 @@ _HINTS = (
     "sphincs", "ntru", "pbkdf", "argon", "kdf", "ssl", "tls", "jwt", "jws", "jose", "rs256", "rs384",
     "rs512", "ps256", "ps384", "ps512", "es256", "es384", "es512", "hs256", "hs384", "hs512",
     "getinstance", "keypair", "x509", "bouncy", "evp_", "gcry", "psa_", "gnutls", "nacl", "sodium",
-    "des(", "des_", "des.", "3des", "desede", "ring::", "scram", "password", "okio", "signer", "0x",
+    "des(", "des_", "des.", "3des", "desede", "ring::", "scram", "password", "okio", "signer", "0x", "oqs",
 )  # fmt: skip
 
 
@@ -371,6 +371,10 @@ class Detector(ABC):
     #: whether constants from other files help this detector (see SharedConstants)
     learns_constants: bool = False
     shared: SharedConstants = SharedConstants()
+
+    def __init__(self) -> None:
+        #: what ``detect`` could not read in the current file; the engine collects these
+        self.problems: list[str] = []
 
     @abstractmethod
     def applies_to(self, path: PurePath) -> bool:
