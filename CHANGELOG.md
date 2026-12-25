@@ -6,8 +6,47 @@ All notable changes to pqsift are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-26
+
+*Honest results, Python 2, CycloneDX 1.7, accessible reports.*
+
+### Read first if you upgrade
+
+- **A scan that read nothing no longer scores 100/100.** It says *not analyzed*; `pqsift:readinessScore`
+  then holds that text and `readinessScore` from the MCP server is `null`.
+- A mistyped command such as `pqsift sacn` is an error with a suggestion.
+- **3DES and DSA are due `now`**, not in 2030 and 2035: NIST stopped allowing 3DES encryption after 2023 and
+  DSA signing in February 2024. `--mandate` fails on them, and `--policy fips140` no longer accepts DSA.
+  Accept a decrypt-only or verify-only use in `pqsift.toml`.
+
+### New
+
+- **Python 2 is read in full**, and so is the rest of a file with a syntax error. Before, one
+  `print "x"` reduced the whole file to a search for names and RSA key generation in it was missed.
+- **Broken post-quantum candidates are P0**: SIKE, SIDH, Rainbow and GeMSS. Before, they gave no finding.
+- **Every name passed to liboqs is reported.** One that is not a finished standard, such as BIKE or MAYO, is P3
+  with a note to confirm its status.
+- **Harmless calls can no longer hide a serious one in the score.** It is at most 49 while a P0 finding is open,
+  74 for P1, 89 for P2 and 99 for P3. The number of open P0 findings stands next to it: `44/100, 1 P0 finding
+  open`. **Scores are lower than in 0.5**, so do not compare the two; keep gating on `--fail-on`.
+- **Coverage**: files that were not fully read are listed in every report. `--require-complete`,
+  `require_complete` in `pqsift.toml` and `require-complete` in the Action turn that into a failure.
+- **`--cyclonedx 1.7`** writes the registered algorithm-family and curve names. 1.6 stays the default.
+- A [GitLab CI example](docs/examples/gitlab-ci.yml).
+- A browser demo (`space/`) that runs the released package on the visitor's own machine. Nothing is
+  uploaded.
+
+### Fixed
+
+- An elliptic-curve key whose purpose is not visible still counts as a signature key (P1), but the finding now
+  says that it is P0 if it is used for ECDH.
+- The notes for Falcon and FrodoKEM said "pqsift" where they should say "lattice", left from the renaming.
+- The HTML report prints in light colors, works with a keyboard and a screen reader, and fits a phone.
+- The Action no longer stops when `fail_on` in `pqsift.toml` fails on the base branch.
 - The container image builds again. It was missing from the 0.5.0 release because `.dockerignore` left
   out `NOTICE`. CI now builds the image on every change.
+- The container base image is pinned by digest.
+- The GitHub release carries the signed build provenance as a file.
 
 ## [0.5.0] — 2026-12-20
 

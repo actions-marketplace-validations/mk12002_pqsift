@@ -35,6 +35,10 @@ class AlgorithmInfo:
     notes: str
 
 
+#: any other name passed to a post-quantum library (its name is the parameter set)
+PQ_CANDIDATE = "PQC-CANDIDATE"
+
+
 def _e(
     name: str,
     family: Family,
@@ -155,7 +159,7 @@ ALGORITHMS: dict[str, AlgorithmInfo] = dict(
             _Q.SAFE,
             _C.SECURE,
             None,
-            "NTRU-pqsift signature selected by NIST; standardization (as FN-DSA) is "
+            "NTRU-lattice signature selected by NIST; standardization (as FN-DSA) is "
             "still in progress, noted as such.",
         ),
         # ------------------------------------------------------------------
@@ -219,6 +223,44 @@ ALGORITHMS: dict[str, AlgorithmInfo] = dict(
             "not a NIST-approved post-quantum KEM, so it does not by itself meet a post-quantum "
             "key-establishment requirement; pair it with ML-KEM.",
         ),
+        # ------------------------------------------------------------------
+        # Post-quantum candidates that were broken with ordinary computers.
+        # ------------------------------------------------------------------
+        _e(
+            "SIKE",
+            _F.KEY_EXCHANGE,
+            _Q.BROKEN,
+            _C.BROKEN,
+            "ML-KEM (FIPS 203)",
+            "SIKE and SIDH were broken in 2022: an ordinary computer recovers the key in about an "
+            "hour or less. The authors withdrew them.",
+        ),
+        _e(
+            "RAINBOW",
+            _F.SIGNATURE,
+            _Q.BROKEN,
+            _C.BROKEN,
+            "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)",
+            "Rainbow was broken in 2022: a laptop recovers the smallest parameter set's key in a "
+            "weekend.",
+        ),
+        _e(
+            "GEMSS",
+            _F.SIGNATURE,
+            _Q.BROKEN,
+            _C.BROKEN,
+            "ML-DSA (FIPS 204) or SLH-DSA (FIPS 205)",
+            "GeMSS lost its claimed security to a key-recovery attack in 2021 and was dropped by NIST.",
+        ),
+        _e(
+            PQ_CANDIDATE,
+            _F.KEY_EXCHANGE,
+            _Q.NA,
+            _C.UNKNOWN,
+            "ML-KEM (FIPS 203) or ML-DSA (FIPS 204)",
+            "a post-quantum name that is not a finished NIST standard. It may be sound, changed or "
+            "broken since: confirm its status, and prefer a standardized algorithm.",
+        ),
         _e(
             "HQC",
             _F.KEY_EXCHANGE,
@@ -233,7 +275,7 @@ ALGORITHMS: dict[str, AlgorithmInfo] = dict(
             _Q.SAFE,
             _C.SECURE,
             None,
-            "Conservative unstructured-pqsift KEM; not a NIST standard.",
+            "Conservative unstructured-lattice KEM; not a NIST standard.",
         ),
         _e(
             "CLASSIC-MCELIECE",
@@ -741,6 +783,7 @@ SYNONYMS: dict[str, str] = {
     "sha224": "SHA-224",
     "sha2-224": "SHA-224",
     "hss": "LMS",
+    "sidh": "SIKE",
     "lms-hss": "LMS",
     "xmssmt": "XMSS",
     "frodo": "FRODOKEM",

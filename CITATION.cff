@@ -26,6 +26,6 @@ keywords:
   - sbom
   - security
 license: Apache-2.0
-version: 0.5.0
-date-released: 2026-12-20
+version: 0.6.0
+date-released: 2026-12-26
 doi: 10.5281/zenodo.25453446

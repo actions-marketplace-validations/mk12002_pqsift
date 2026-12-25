@@ -41,7 +41,7 @@
 [2.71, "o", "wrote pqsift-report/summary.md\r\n"]
 [2.89, "o", "scanned 3 files (0 skipped): 4 findings\r\n"]
 [3.07, "o", "priorities: P0=2  P1=0  P2=0  P3=0  none=2\r\n"]
-[3.25, "o", "readiness score: 50/100\r\n"]
+[3.25, "o", "readiness score: 24/100, 2 P0 findings open\r\n"]
 [3.43, "o", "post-quantum key establishment: 0% (1 quantum-vulnerable, 0 hybrid, 0 post-quantum)\r\n"]
 [3.61, "o", "what to change first:\r\n"]
 [3.79, "o", "  P0  MD5      1 place  ->  SHA-256 or stronger\r\n"]

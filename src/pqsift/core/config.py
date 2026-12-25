@@ -13,6 +13,7 @@ over the built-in defaults.
     languages = ["py", "go", "rust"]        # restrict language detectors
     fail_on = "P0"                          # default gate threshold
     max_file_bytes = 2000000                # per-file size cap
+    require_complete = true                 # fail when a file was not fully read
 
 Malformed values are ignored with a warning, never applied silently — the
 same fail-safe posture as the acceptance loader.
@@ -57,6 +58,7 @@ class ScanConfig:
     languages: list[str] | None = None
     fail_on: str | None = None
     max_file_bytes: int | None = None
+    require_complete: bool = False
 
 
 def load_scan_config(root: Path) -> tuple[ScanConfig, list[str]]:
@@ -111,6 +113,14 @@ def load_scan_config(root: Path) -> tuple[ScanConfig, list[str]]:
             config.fail_on = fail_on
         else:
             warnings.append(f"{ACCEPT_FILENAME}: [scan] fail_on must be one of P0-P3; ignored")
+
+    require_complete = section.get("require_complete")
+    if isinstance(require_complete, bool):
+        config.require_complete = require_complete
+    elif require_complete is not None:
+        warnings.append(
+            f"{ACCEPT_FILENAME}: [scan] require_complete must be true or false; ignored"
+        )
 
     max_bytes = section.get("max_file_bytes")
     if max_bytes is not None:

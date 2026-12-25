@@ -1,4 +1,4 @@
-"""CycloneDX 1.6 CBOM JSON emitter.
+"""CycloneDX CBOM JSON emitter: 1.6 by default, 1.7 on request.
 
 Determinism contract: given the same findings, the emitted document is
 byte-identical across runs except for the single ``metadata.timestamp``
@@ -7,6 +7,9 @@ path, line, algorithm) and all dicts are built in fixed insertion order.
 
 Fields whose values pqsift cannot ground (e.g. ``classicalSecurityLevel``)
 are omitted rather than guessed.
+
+1.7 adds a registry of algorithm-family and curve names. RSA gets no family,
+because the registry splits it by padding, which a key alone does not tell.
 """
 
 from __future__ import annotations
@@ -18,7 +21,6 @@ from collections import Counter
 
 from pqsift.core.deadlines import MANDATES, Mandate, due_text, key_establishment
 from pqsift.core.models import CBOM, KEY_PROTECTION, Family, Finding, Priority, QuantumStatus
-from pqsift.core.severity import readiness_score
 
 #: family -> CycloneDX algorithmProperties.primitive
 _PRIMITIVES: dict[Family, str] = {
@@ -69,6 +71,35 @@ _QUANTUM_LEVELS = {
 }
 
 
+#: canonical name -> CycloneDX 1.7 ``algorithmFamiliesEnum``
+_ALGORITHM_FAMILIES = {
+    "AES": "AES", "AES-128": "AES", "AES-192": "AES", "AES-256": "AES", "3DES": "3DES", "DES": "DES",
+    "RC2": "RC2", "RC4": "RC4", "BLOWFISH": "Blowfish", "CHACHA20": "ChaCha20", "CAMELLIA": "CAMELLIA",
+    "ARIA": "ARIA", "SM4": "SM4", "IDEA": "IDEA", "CAST5": "CAST5", "SEED": "SEED",
+    "MD2": "MD2", "MD4": "MD4", "MD5": "MD5", "SHA-1": "SHA-1", "SHA-224": "SHA-2", "SHA-256": "SHA-2",
+    "SHA-384": "SHA-2", "SHA-512": "SHA-2", "SHA-3": "SHA-3", "SM3": "SM3", "RIPEMD-160": "RIPEMD",
+    "BLAKE2": "BLAKE2", "BLAKE3": "BLAKE3", "HMAC": "HMAC", "CMAC": "CMAC", "POLY1305": "Poly1305",
+    "HKDF": "HKDF", "PBKDF2": "PBKDF2", "ARGON2": "Argon2", "SCRYPT": "scrypt", "BCRYPT": "bcrypt",
+    "DH": "FFDH", "ECDH": "ECDH", "ECDSA": "ECDSA", "EDDSA": "EdDSA", "DSA": "DSA", "ELGAMAL": "ElGamal",
+    "SM2": "SM2", "ML-KEM": "ML-KEM", "ML-DSA": "ML-DSA", "SLH-DSA": "SLH-DSA", "FALCON": "Falcon",
+    "LMS": "LMS", "XMSS": "XMSS", "HQC": "HQC", "FRODOKEM": "FrodoKEM",
+    "CLASSIC-MCELIECE": "Classic-McEliece",
+}  # fmt: skip
+
+#: canonical curve -> CycloneDX 1.7 ``ellipticCurvesEnum``
+_CURVES = {
+    **{name: f"nist/{name}" for name in ("P-192", "P-224", "P-256", "P-384", "P-521")},
+    **{f"brainpoolP{n}r1": f"brainpool/brainpoolP{n}r1" for n in (256, 384, 512)},
+    "secp256k1": "secg/secp256k1",
+    "X25519": "other/Curve25519",
+    "X448": "other/Curve448",
+    "Ed25519": "other/Ed25519",
+    "Ed448": "other/Ed448",
+}
+
+SPEC_VERSIONS = ("1.6", "1.7")
+
+
 def _primitive(finding: Finding) -> str:
     override = _PRIMITIVE_OVERRIDES.get(finding.asset.algorithm)
     if override:
@@ -82,13 +113,17 @@ def _primitive(finding: Finding) -> str:
     return _PRIMITIVES[family]
 
 
-def _algorithm_properties(finding: Finding) -> dict:
+def _algorithm_properties(finding: Finding, spec: str) -> dict:
     asset = finding.asset
     properties: dict = {"primitive": _primitive(finding)}
+    if spec != "1.6" and asset.algorithm in _ALGORITHM_FAMILIES:
+        properties["algorithmFamily"] = _ALGORITHM_FAMILIES[asset.algorithm]
     parameter_set = asset.parameter_set or (str(asset.key_size) if asset.key_size else None)
     if parameter_set:
         properties["parameterSetIdentifier"] = parameter_set
-    if asset.curve:
+    if asset.curve and spec != "1.6" and asset.curve in _CURVES:
+        properties["ellipticCurve"] = _CURVES[asset.curve]
+    elif asset.curve:
         properties["curve"] = asset.curve
     if asset.mode:
         mode = asset.mode.lower()
@@ -101,9 +136,12 @@ def _algorithm_properties(finding: Finding) -> dict:
     return properties
 
 
-def _crypto_properties(finding: Finding) -> dict:
+def _crypto_properties(finding: Finding, spec: str) -> dict:
     asset = finding.asset
-    result: dict = {"assetType": "algorithm", "algorithmProperties": _algorithm_properties(finding)}
+    result: dict = {
+        "assetType": "algorithm",
+        "algorithmProperties": _algorithm_properties(finding, spec),
+    }
     if asset.material == "certificate":
         result["assetType"] = "certificate"
         if asset.not_after:
@@ -125,7 +163,7 @@ def _crypto_properties(finding: Finding) -> dict:
     return result
 
 
-def _component(finding: Finding, mandate: Mandate, refs: Counter[str]) -> dict:
+def _component(finding: Finding, mandate: Mandate, refs: Counter[str], spec: str) -> dict:
     asset, assessment = finding.asset, finding.assessment
     ref = f"{asset.algorithm}@{asset.file_path}:{asset.line_number}"
     refs[ref] += 1
@@ -138,7 +176,7 @@ def _component(finding: Finding, mandate: Mandate, refs: Counter[str]) -> dict:
             "type": "cryptographic-asset",
             "bom-ref": ref,
             "name": asset.algorithm,
-            "cryptoProperties": _crypto_properties(finding),
+            "cryptoProperties": _crypto_properties(finding, spec),
         }
     component["evidence"] = {
         "occurrences": [{"location": asset.file_path, "line": asset.line_number}]
@@ -170,22 +208,25 @@ def _component(finding: Finding, mandate: Mandate, refs: Counter[str]) -> dict:
     return component
 
 
-def emit(cbom: CBOM) -> str:
-    """Serialize the CBOM to a deterministic CycloneDX 1.6 JSON string."""
+def emit(cbom: CBOM, spec: str = "1.6") -> str:
+    """Serialize the CBOM to a deterministic CycloneDX JSON string."""
+    if spec not in SPEC_VERSIONS:
+        raise ValueError(f"unsupported CycloneDX version: {spec}")
     findings = cbom.sorted_findings()
     counts = cbom.priority_counts()
     summary = " ".join(
         f"{p.value}={counts[p]}"
         for p in (Priority.P0, Priority.P1, Priority.P2, Priority.P3, Priority.NONE)
     )
+    score = "not analyzed" if cbom.readiness is None else str(cbom.readiness)
     refs: Counter[str] = Counter()
     mandate = MANDATES[cbom.mandate]
-    components = [_component(f, mandate, refs) for f in findings]
+    components = [_component(f, mandate, refs, spec) for f in findings]
     readiness = key_establishment(cbom)
     content = json.dumps(components, sort_keys=True, ensure_ascii=False)
     document = {
         "bomFormat": "CycloneDX",
-        "specVersion": "1.6",
+        "specVersion": spec,
         # derived from the content, so identical scans keep an identical serial
         "serialNumber": f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, 'pqsift:' + content)}",
         "version": 1,
@@ -204,7 +245,8 @@ def emit(cbom: CBOM) -> str:
         },
         "components": components,
         "properties": [
-            {"name": "pqsift:readinessScore", "value": str(readiness_score(findings))},
+            {"name": "pqsift:readinessScore", "value": score},
+            {"name": "pqsift:coverage", "value": cbom.coverage},
             {"name": "pqsift:summary", "value": summary},
             {
                 "name": "pqsift:accepted",

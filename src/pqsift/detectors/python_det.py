@@ -3,8 +3,9 @@
 Recognizes the stdlib (``hashlib``, ``hmac``, ``ssl``), pyca ``cryptography``
 (hazmat primitives and AEAD classes), and PyCryptodome (``Crypto``/
 ``Cryptodome``). AST matches are HIGH confidence; algorithm strings parsed
-out of ``ssl.set_ciphers`` are MEDIUM; token scans of unparseable files are
-LOW.
+out of ``ssl.set_ciphers`` are MEDIUM. Python 2 and slightly broken files are
+repaired first (``python_repair``); token scans of what is still unparseable
+are LOW.
 
 Names are followed through module-local indirection: import aliases, constants,
 class attributes, dictionary entries, default arguments and the arguments a
@@ -26,6 +27,7 @@ from pathlib import PurePath
 from typing import Any
 
 from pqsift.core.models import Confidence, CryptoAsset, Family
+from pqsift.detectors import python_repair
 from pqsift.detectors.base import (
     Detector,
     Reporter,
@@ -34,7 +36,13 @@ from pqsift.detectors.base import (
     rsa_usage,
 )
 from pqsift.detectors.python_fold import Folder
-from pqsift.rules.names import Parsed, canonical_curve, canonical_digest, parse
+from pqsift.rules.names import (
+    Parsed,
+    canonical_curve,
+    canonical_digest,
+    parse,
+    parse_post_quantum,
+)
 
 #: hashlib constructor name -> canonical algorithm
 HASHLIB_FUNCS = {
@@ -174,10 +182,21 @@ class PythonDetector(Detector):
 
     def detect(self, path: PurePath, content: str) -> Iterable[CryptoAsset]:
         try:
-            tree = ast.parse(content)
+            tree: ast.AST = ast.parse(content)
         except (SyntaxError, ValueError, RecursionError, MemoryError):
-            yield from regex_fallback_scan(path, content, self.name)
-            return
+            repaired, dropped = python_repair.parse(content)
+            if repaired is None:
+                self.problems.append("not valid Python: searched for algorithm names only")
+                yield from regex_fallback_scan(path, content, self.name)
+                return
+            tree = repaired
+            if dropped:
+                shown = ", ".join(map(str, dropped[:5])) + (" ..." if len(dropped) > 5 else "")
+                self.problems.append(f"not valid Python: line {shown} not read")
+                left = {n: line for n, line in enumerate(content.splitlines(), 1) if n in dropped}
+                last = max(left, default=0)
+                only = "\n".join(left.get(n, "") for n in range(1, last + 1))
+                yield from regex_fallback_scan(path, only, self.name)
         yield from _Scanner(path, content, self.shared).scan(tree)
 
 
@@ -646,8 +665,9 @@ class _Scanner:
             self._emit_rsa(node, size)
             return
         if dotted in ("oqs.KeyEncapsulation", "oqs.Signature"):
+            family = Family.SIGNATURE if dotted.endswith("Signature") else Family.KEY_EXCHANGE
             for name in self._strings(node.args[0] if node.args else None):
-                for parsed in parse(name):
+                for parsed in parse_post_quantum(name, family):
                     self._emit(node, parsed)
             return
 

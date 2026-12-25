@@ -184,7 +184,11 @@ class ScanStats:
 
     files_scanned: int = 0
     files_skipped: int = 0
+    #: files of a kind that some detector reads
+    files_analyzed: int = 0
     skipped_reasons: list[str] = field(default_factory=list)
+    #: files that were read, but not completely
+    partly_read: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
 
@@ -203,6 +207,40 @@ class CBOM:
     stats: ScanStats = field(default_factory=ScanStats)
     #: key of the migration schedule reports quote (see core.deadlines.MANDATES)
     mandate: str = "nist"
+
+    @property
+    def coverage(self) -> str:
+        """``none`` (nothing to analyze), ``partial`` (something was not read) or ``complete``."""
+        if not self.findings and not self.stats.files_analyzed:
+            return "none"
+        if self.stats.skipped_reasons or self.stats.partly_read:
+            return "partial"
+        return "complete"
+
+    @property
+    def readiness(self) -> int | None:
+        """The readiness score, or None when nothing was analyzed."""
+        from pqsift.core.severity import readiness_score
+
+        return None if self.coverage == "none" else readiness_score(self.findings)
+
+    @property
+    def verdict(self) -> str:
+        """The score in words. Never 100/100 for a scan that read nothing."""
+        if self.readiness is None:
+            return "not analyzed (no source, configuration or program that pqsift reads was found)"
+        missed = len(self.stats.skipped_reasons) + len(self.stats.partly_read)
+        partial = f" (partial: {missed} file{'s' if missed != 1 else ''} not fully read)"
+        return f"{self.readiness}/100" + self.urgent + (partial if missed else "")
+
+    @property
+    def urgent(self) -> str:
+        """Open P0 findings in words, because a high score can still hide one."""
+        count = sum(
+            f.assessment.priority == Priority.P0 and f.accepted_reason is None
+            for f in self.findings
+        )
+        return f", {count} P0 finding{'s' if count != 1 else ''} open" if count else ""
 
     def sorted_findings(self) -> list[Finding]:
         """Findings in the canonical deterministic order."""

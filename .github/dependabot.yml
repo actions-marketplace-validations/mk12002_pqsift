@@ -6,9 +6,22 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7 # most bad releases are caught within days
     labels: ["dependencies"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7 # most bad releases are caught within days
     labels: ["dependencies", "ci"]
+
+  # The base image is pinned by digest; this keeps the digest current.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7 # most bad releases are caught within days
+    labels: ["dependencies"]

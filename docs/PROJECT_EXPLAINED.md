@@ -93,14 +93,14 @@ correct, and 96% of the cryptography in use was in its inventory, though only 68
 inside containers. [The proof page](PROOF.md) has results for
 39 projects and a check for every claim; [the details](ACCURACY_NOTES.md) say what to keep in mind.
 
-One real example: `age`, a respected modern encryption tool, scores 57 out of 100. Nothing is wrong
+One real example: `age`, a respected modern encryption tool, scores 28 out of 100. Nothing is wrong
 with it today. Most of its key exchange is simply from before the post-quantum standards, and that
 is the state of nearly all software.
 
 ## Under the hood
 
 About 14,000 lines of Python with no dependencies. Files pass through four steps: **walk** the
-folder, **detect** cryptography, **assess** each finding against a table of 66 algorithms, and
+folder, **detect** cryptography, **assess** each finding against a table of 70 algorithms, and
 **write** the reports. Adding a language means adding one file. More than 800 tests check the
 ranking rules, every language, identical output on every run, and that no private key ever leaks
 into a report.

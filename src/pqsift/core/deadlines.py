@@ -12,6 +12,16 @@ by Executive Order 14412 and OMB Memorandum M-26-15:
 - 112-bit symmetric standards disallowed in 2030, SHA-1 after 2030
   (section 4.1.3).
 
+Two dates have already passed and come from other NIST documents:
+
+- encrypting with 3DES: disallowed after 2023-12-31 (SP 800-131A Rev. 2).
+  Decrypting existing data stays allowed;
+- signing with DSA: FIPS 186-5 dropped it, and FIPS 186-4 was withdrawn on
+  2024-02-03. Verifying existing signatures stays allowed.
+
+The scan cannot always tell encrypting from decrypting, so it assumes the
+stricter case. Record a decrypt-only or verify-only use as accepted.
+
 Dates describe obligations of US federal systems. For everyone else they are
 the most widely used planning reference, not law.
 """
@@ -37,7 +47,8 @@ _END_2035 = date(2035, 12, 31)
 _UNSAFE_TODAY = frozenset(
     {ClassicalStatus.BROKEN, ClassicalStatus.BROKEN_USAGE, ClassicalStatus.WEAK_PARAMETERS}
 )
-_RETIRED_2030 = frozenset({"SHA-1", "SHA-224", "3DES"})
+_RETIRED_2030 = frozenset({"SHA-1", "SHA-224"})
+_DISALLOWED = {"3DES": date(2023, 12, 31), "DSA": date(2024, 2, 3)}
 _HYBRIDS = frozenset(
     {"X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "sntrup761x25519"}
 )
@@ -57,6 +68,9 @@ class Mandate:
         """Last acceptable day for this finding, or None when no date applies."""
         if finding.asset.usage_family == Family.LIBRARY:
             return None
+        passed = disallowed_since(finding)
+        if passed:
+            return passed
         if finding.assessment.quantum_status == QuantumStatus.BROKEN:
             if _family(finding) == Family.SIGNATURE:
                 return self.signatures
@@ -64,6 +78,12 @@ class Mandate:
         if finding.asset.algorithm in _RETIRED_2030 and finding.asset.security_use:
             return _END_2030
         return None
+
+
+def disallowed_since(finding: Finding) -> date | None:
+    """The day NIST stopped allowing this algorithm for new data, if it has passed."""
+    algorithm = finding.asset.algorithm
+    return _DISALLOWED.get("3DES" if "_3DES_" in algorithm else algorithm)
 
 
 MANDATES: dict[str, Mandate] = {
@@ -98,6 +118,8 @@ def due_text(finding: Finding, mandate: Mandate) -> str | None:
     if finding.assessment.classical_status in _UNSAFE_TODAY and (
         finding.assessment.priority == Priority.P0
     ):
+        return "now"
+    if disallowed_since(finding):
         return "now"
     due = mandate.due(finding)
     return due.isoformat() if due else None

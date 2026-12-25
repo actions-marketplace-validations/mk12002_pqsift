@@ -17,7 +17,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 
 from pqsift.core.models import Family
-from pqsift.rules.algorithms import lookup
+from pqsift.rules.algorithms import PQ_CANDIDATE, lookup
 
 
 @dataclass(frozen=True)
@@ -330,6 +330,11 @@ def _post_quantum(name: str, compact: str) -> Parsed | None:
         return Parsed("ML-KEM", _KEX, note=_DRAFT if compact == "kyber" else "")
     if compact in ("mldsa", "dilithium"):
         return Parsed("ML-DSA", _SIG, note=_DRAFT if compact == "dilithium" else "")
+    m = _BROKEN_PQ.match(name)
+    if m:
+        if m.group(1):
+            return Parsed("SIKE", _KEX, parameter_set=name.upper())
+        return Parsed((m.group(2) or m.group(3)).upper(), _SIG, parameter_set=name.upper())
     m = _SLH.match(name)
     if m:
         pset = None
@@ -337,6 +342,46 @@ def _post_quantum(name: str, compact: str) -> Parsed | None:
             pset = f"SLH-DSA-{m.group(1).upper()}-{m.group(2)}{m.group(3)}"
         return Parsed("SLH-DSA", _SIG, parameter_set=pset, note=_DRAFT if "sphincs" in name else "")
     return None
+
+
+_BROKEN_PQ = re.compile(
+    r"^(?:(sike|sidh)(?:-?p?\d{3})?(?:-compressed)?"
+    r"|(rainbow)-?(?:i{1,3}|v|iiic|vc)[a-c]?(?:-(?:classic|circumzenithal|cyclic|compressed).*)?"
+    r"|(?:blue-?|red-?)?(gemss)-?\d{3})$"
+)
+#: prefixes of liboqs names whose full spelling ``parse`` does not list
+_LIBOQS_PREFIXES = (
+    ("kyber", "ML-KEM"),
+    ("ml-kem", "ML-KEM"),
+    ("dilithium", "ML-DSA"),
+    ("ml-dsa", "ML-DSA"),
+    ("sphincs", "SLH-DSA"),
+    ("slh-dsa", "SLH-DSA"),
+    ("falcon", "FALCON"),
+    ("hqc", "HQC"),
+    ("frodokem", "FRODOKEM"),
+    ("classic-mceliece", "CLASSIC-MCELIECE"),
+    ("xmss", "XMSS"),
+    ("lms", "LMS"),
+)
+
+
+def parse_post_quantum(raw: str, family: Family) -> list[Parsed]:
+    """Names given to a post-quantum library such as liboqs.
+
+    The caller knows the string names a post-quantum algorithm, so one that is
+    not recognized is reported as an unproven candidate instead of ignored.
+    """
+    found = parse(raw)
+    name = raw.strip().replace("_", "-")
+    if found or not re.fullmatch(r"[A-Za-z][A-Za-z0-9.+-]{1,60}", name):
+        return found
+    if name.lower().startswith("rainbow"):
+        return [Parsed("RAINBOW", _SIG, parameter_set=name)]
+    for prefix, algorithm in _LIBOQS_PREFIXES:
+        if name.lower().startswith(prefix):
+            return [Parsed(algorithm, family, parameter_set=name)]
+    return [Parsed(PQ_CANDIDATE, family, parameter_set=name)]
 
 
 def _composed(name: str) -> Parsed | None:
@@ -535,7 +580,8 @@ def _parse(raw: str) -> tuple[Parsed, ...]:
     if m and int(m.group(1)) % 8 == 0:
         return (Parsed("RSA", key_size=int(m.group(1))),)
     info = lookup(name)
-    if info is not None:
+    # "rainbow" alone is far more often a table or a color than the signature scheme
+    if info is not None and info.name not in ("RAINBOW", PQ_CANDIDATE):
         return (Parsed(info.name, info.family),)
     return ()
 

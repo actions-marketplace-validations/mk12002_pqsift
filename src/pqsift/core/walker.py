@@ -59,7 +59,7 @@ DEFAULT_MAX_FILE_BYTES = 1_000_000
 #: compiled programs are larger than source and cheaper per byte to read
 MAX_BINARY_BYTES = 64_000_000
 
-_PROGRAM_MAGIC = (
+PROGRAM_MAGIC = (
     b"\x7fELF",
     b"MZ",
     b"PK\x03\x04",
@@ -229,7 +229,7 @@ class Walker:
         if size > MAX_BINARY_BYTES:
             return False
         with path.open("rb") as file:
-            return file.read(8).startswith(_PROGRAM_MAGIC)
+            return file.read(8).startswith(PROGRAM_MAGIC)
 
 
 _CERTIFICATE_EXTENSIONS = frozenset({".der", ".cer", ".crt"})

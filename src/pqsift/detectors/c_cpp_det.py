@@ -17,7 +17,7 @@ from pathlib import PurePath
 from pqsift.core.models import CryptoAsset, Family
 from pqsift.detectors.base import Detector, Reporter, rsa_usage
 from pqsift.detectors.source import Source
-from pqsift.rules.names import Parsed, canonical_curve, parse
+from pqsift.rules.names import Parsed, canonical_curve, parse, parse_post_quantum
 
 _SIG, _KEX, _HASH = Family.SIGNATURE, Family.KEY_EXCHANGE, Family.HASH
 
@@ -426,8 +426,9 @@ class CCppDetector(Detector):
             oqs = _OQS_NAME.search(args[position])
             names = [oqs.group(1)] if oqs else src.strings(args[position], m.start())
             names = self._written(src, args[position], m.start()) or names
+            family = {"OQS_KEM_new": _KEX, "OQS_SIG_new": _SIG}.get(function)
             for name in names:
-                for parsed in parse(name):
+                for parsed in parse_post_quantum(name, family) if family else parse(name):
                     size, curve = None, None
                     if function == "EVP_PKEY_Q_keygen" and len(args) > 3:
                         for value in src.resolve(args[3], m.start()):

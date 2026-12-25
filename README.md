@@ -13,7 +13,7 @@ finding by urgency, and tells you which migration deadline it falls under.
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/mk12002/pqsift/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25453446.svg)](https://doi.org/10.5281/zenodo.25453446)
 ![Runtime dependencies: 0](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
-![CycloneDX 1.6](https://img.shields.io/badge/CycloneDX-1.6-brightgreen)
+![CycloneDX 1.6 and 1.7](https://img.shields.io/badge/CycloneDX-1.6%20%7C%201.7-brightgreen)
 
 **[Documentation](https://mk12002.github.io/pqsift/)** ·
 **[Evidence](https://github.com/mk12002/pqsift/blob/main/docs/PROOF.md)** ·
@@ -114,7 +114,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mk12002/pqsift@v0.5.0
+      - uses: mk12002/pqsift@v0.6.0
         with:
           fail-on: P0         # on pull requests, only new findings count
           comment: true
@@ -171,8 +171,12 @@ opinions: they never change a priority, a score or a build result.
 AES-128 and SHA-256 are **not** flagged: NIST keeps both. If you must meet CNSA 2.0, which demands
 more, use `--policy cnsa2`.
 
-The **readiness score** is `100 × (1 − weighted share of findings)` with weights P0 = 1, P1 = 0.6,
-P2 = 0.3, P3 = 0.1. Reports also show the share of **key establishment** that is already
+A folder with nothing to read is reported as **not analyzed**, never as 100/100, and files that could not
+be read in full are listed. Add `--require-complete` to make either one fail a build.
+
+The **readiness score** is `ceiling × (1 − weighted share of findings)` with weights P0 = 1, P1 = 0.6,
+P2 = 0.3, P3 = 0.1. The ceiling is 49 while a P0 finding is open, 74 for P1, 89 for P2 and 99 for P3, so
+that harmless calls cannot hide a serious one. Reports also show the share of **key establishment** that is already
 post-quantum, since that deadline comes first. Both describe what pqsift could see. Neither is a
 probability of being breached. `pqsift rules list` prints the whole knowledge base.
 
@@ -183,14 +187,14 @@ We ran it on 39 well-known projects, from WordPress and Redis to Kafka, Bitcoin 
 
 | Project | Language | Files | Findings | Score | Post-quantum | Time |
 |---|---|---:|---:|---:|---:|---:|
-| [openssh/openssh-portable](https://github.com/openssh/openssh-portable/tree/30708019cd) | C | 917 | 693 | 60 | 60% | 7 s |
-| [signalapp/libsignal](https://github.com/signalapp/libsignal/tree/ed4fb2a9f2) | Rust | 1,869 | 295 | 91 | 88% | 11 s |
-| [denoland/deno](https://github.com/denoland/deno/tree/e619bfc688) | Rust | 14,756 | 1,200 | 67 | 29% | 58 s |
-| [hashicorp/vault](https://github.com/hashicorp/vault/tree/1dbd3f21bc) | Go | 9,662 | 1,031 | 56 | 8% | 39 s |
-| [apache/kafka](https://github.com/apache/kafka/tree/8024750df3) | Java | 7,726 | 117 | 83 | 0% | 34 s |
-| [bitcoin/bitcoin](https://github.com/bitcoin/bitcoin/tree/e5c0f0b3ee) | C++ | 3,088 | 354 | 63 | 0% | 29 s |
-| [WordPress/WordPress](https://github.com/WordPress/WordPress/tree/118f68d8ba) | PHP | 5,312 | 366 | 38 | 0% | 76 s |
-| [redis/redis](https://github.com/redis/redis/tree/73407d8d86) | C | 1,959 | 21 | 24 | 0% | 21 s |
+| [openssh/openssh-portable](https://github.com/openssh/openssh-portable/tree/30708019cd) | C | 917 | 693 | 29 | 60% | 7 s |
+| [signalapp/libsignal](https://github.com/signalapp/libsignal/tree/ed4fb2a9f2) | Rust | 1,869 | 295 | 45 | 88% | 11 s |
+| [denoland/deno](https://github.com/denoland/deno/tree/e619bfc688) | Rust | 14,756 | 1,200 | 33 | 29% | 58 s |
+| [hashicorp/vault](https://github.com/hashicorp/vault/tree/1dbd3f21bc) | Go | 9,662 | 1,031 | 27 | 8% | 39 s |
+| [apache/kafka](https://github.com/apache/kafka/tree/8024750df3) | Java | 7,726 | 117 | 41 | 0% | 34 s |
+| [bitcoin/bitcoin](https://github.com/bitcoin/bitcoin/tree/e5c0f0b3ee) | C++ | 3,088 | 354 | 31 | 0% | 29 s |
+| [WordPress/WordPress](https://github.com/WordPress/WordPress/tree/118f68d8ba) | PHP | 5,312 | 366 | 18 | 0% | 76 s |
+| [redis/redis](https://github.com/redis/redis/tree/73407d8d86) | C | 1,959 | 21 | 12 | 0% | 21 s |
 
 A low score is not a security hole: most findings are ordinary RSA and elliptic curves that are fine
 today and have a deadline. [The full table, pictures, and how to repeat it](https://github.com/mk12002/pqsift/blob/main/docs/PROOF.md).
@@ -261,7 +265,8 @@ More in [examples/](https://github.com/mk12002/pqsift/tree/main/examples/).
   implementation is missed.
 - **It lists what is used, not whether it is used well.** AES-GCM with a repeated nonce passes here
   and is broken in practice.
-- **Only Python is fully parsed.** The other languages use patterns on comment-stripped source, so
+- **Only Python is fully parsed**, Python 2 included. In a broken file, the lines that do not parse are
+  searched for names only and reported. The other languages use patterns on comment-stripped source, so
   wrong hits are possible; each finding carries a confidence level.
 - **RSA keys whose purpose is unclear count as key establishment (P0).** If the file only signs
   with them, they are P1.

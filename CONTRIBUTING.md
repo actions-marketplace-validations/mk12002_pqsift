@@ -29,6 +29,7 @@ mypy src/pqsift
    from pqsift.core.models import Confidence, CryptoAsset
    from pqsift.detectors.base import Detector, Reporter
 
+
    class RubyDetector(Detector):
        name = "ruby"
 
