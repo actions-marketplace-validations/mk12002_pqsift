@@ -1,0 +1,27 @@
+# Example: scan merge requests with pqsift on GitLab.
+# Copy this job into .gitlab-ci.yml. The reports are kept as job artifacts.
+#
+# On a merge request only findings the change introduces can fail the job.
+
+pqsift:
+  image: python:3.12-slim
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq git >/dev/null
+    - pip install --quiet pqsift==0.6.0
+  script:
+    - |
+      if [ -n "$CI_MERGE_REQUEST_DIFF_BASE_SHA" ]; then
+        git worktree add --detach /tmp/base "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+        pqsift scan /tmp/base --format cbom --out /tmp/base-report --quiet || [ $? -eq 1 ]
+        pqsift scan . --format all --baseline /tmp/base-report/cbom.json --fail-on P0
+      else
+        pqsift scan . --format all
+      fi
+  artifacts:
+    when: always
+    paths: [pqsift-report/]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

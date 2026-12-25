@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: mk12002/pqsift@v0.5.0
+      - uses: mk12002/pqsift@v0.6.0
         with:
           fail-on: ${{ github.event_name == 'pull_request' && 'P0' || '' }}
           comment: true

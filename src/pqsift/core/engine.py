@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 from pqsift import __version__
 from pqsift.core.models import CBOM, ClassicalStatus, CryptoAsset, Family, Finding
 from pqsift.core.severity import assess, unknown_assessment
-from pqsift.core.walker import DEFAULT_MAX_FILE_BYTES, Walker
+from pqsift.core.walker import DEFAULT_MAX_FILE_BYTES, PROGRAM_MAGIC, Walker
 from pqsift.detectors.base import Detector, SharedConstants, mentions_cryptography
 
 logger = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ _INVENTORY_FAMILIES = frozenset({Family.LIBRARY})
 
 def make_finding(asset: CryptoAsset) -> Finding:
     """Assess one asset against the knowledge base (or inventory it honestly)."""
-    from pqsift.rules.algorithms import lookup
+    from pqsift.rules.algorithms import PQ_CANDIDATE, lookup
 
     if asset.usage_family in _INVENTORY_FAMILIES:
         reason = asset.note or "crypto component present; usage not confirmed by a call site"
@@ -38,7 +38,7 @@ def make_finding(asset: CryptoAsset) -> Finding:
             or f"'{asset.algorithm}' is not in the knowledge base; inventoried without judgment"
         )
         return Finding(asset, unknown_assessment(asset, reason))
-    if info.classical_status == ClassicalStatus.UNKNOWN:
+    if info.classical_status == ClassicalStatus.UNKNOWN and info.name != PQ_CANDIDATE:
         return Finding(asset, unknown_assessment(asset, info.notes))
     return Finding(asset, assess(asset, info))
 
@@ -94,6 +94,10 @@ def scan(
     for path, content in walker.walk():
         rel = PurePosixPath(path.relative_to(root).as_posix())
         walker.stats.files_scanned += 1
+        if any(d.applies_to(rel) for d in detectors if d.name != "binary") or (
+            content is None and walker.raw.startswith(PROGRAM_MAGIC)
+        ):
+            walker.stats.files_analyzed += 1
         reported: set[tuple[int, str]] = set()  # another detector already has this one
         for detector in detectors:
             if not detector.applies_to(rel):
@@ -112,6 +116,9 @@ def scan(
                 )
                 logger.warning("%s detector error on %s: %s", detector.name, rel, exc)
                 continue
+            finally:
+                walker.stats.partly_read.extend(f"{rel}: {p}" for p in detector.problems)
+                detector.problems.clear()
             fresh = [a for a in assets if (a.line_number, a.algorithm) not in reported]
             reported.update((a.line_number, a.algorithm) for a in fresh)
             findings.extend(make_finding(asset) for asset in fresh)

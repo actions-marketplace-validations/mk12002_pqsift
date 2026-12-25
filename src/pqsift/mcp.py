@@ -20,7 +20,6 @@ from pqsift.core.engine import scan
 from pqsift.core.models import CBOM, Priority
 from pqsift.core.plan import render_markdown
 from pqsift.core.policy import POLICIES
-from pqsift.core.severity import readiness_score
 from pqsift.detectors.registry import all_detectors
 from pqsift.rules.algorithms import lookup
 from pqsift.rules.guidance import replacement_for
@@ -172,7 +171,9 @@ class Server:
             raise ToolError("min_priority must be P0, P1, P2, P3 or none") from None
         selected = [f for f in cbom.sorted_findings() if f.assessment.priority.rank <= floor]
         document = {
-            "readinessScore": readiness_score(cbom.findings),
+            "readinessScore": cbom.readiness,
+            "coverage": cbom.coverage,
+            "notRead": [*cbom.stats.skipped_reasons, *cbom.stats.partly_read][:_MAX_FINDINGS],
             "priorities": {p.value: n for p, n in cbom.priority_counts().items()},
             "keyEstablishment": asdict(key_establishment(cbom)),
             "findings": [

@@ -3,7 +3,7 @@
   "name": "io.github.mk12002/pqsift",
   "title": "pqsift",
   "description": "Find the cryptography in a codebase, see what quantum computers will break, and plan the fix.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "websiteUrl": "https://mk12002.github.io/pqsift/",
   "repository": {
     "url": "https://github.com/mk12002/pqsift",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "pqsift",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "runtimeHint": "uvx",
       "transport": { "type": "stdio" },
       "packageArguments": [{ "type": "positional", "value": "mcp" }]

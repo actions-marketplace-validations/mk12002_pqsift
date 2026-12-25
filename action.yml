@@ -21,6 +21,9 @@ inputs:
   mandate:
     description: Migration schedule to enforce (nist or us-federal)
     default: ""
+  require-complete:
+    description: Fail when nothing could be analyzed or a file was not fully read
+    default: "false"
   comment:
     description: Post a summary on the pull request (needs pull-requests write permission)
     default: "false"
@@ -58,6 +61,7 @@ runs:
         PQSIFT_NEW_ONLY: ${{ inputs.new-only }}
         PQSIFT_POLICY: ${{ inputs.policy }}
         PQSIFT_MANDATE: ${{ inputs.mandate }}
+        PQSIFT_REQUIRE_COMPLETE: ${{ inputs.require-complete }}
         PQSIFT_COMMENT: ${{ inputs.comment }}
         PQSIFT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         PQSIFT_PR: ${{ github.event.pull_request.number }}

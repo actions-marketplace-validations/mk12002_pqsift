@@ -161,7 +161,7 @@ FIPS140 = Policy(
         "Illustrative FIPS 140 approved-algorithm allowlist: AES (128/192/256), "
         "SHA-2/SHA-3 families, HMAC/CMAC, RSA/ECDSA/EdDSA, DH/ECDH on NIST curves, "
         "ML-KEM/ML-DSA/SLH-DSA, LMS/XMSS, and hybrids containing ML-KEM. "
-        "Excludes MD5, SHA-1, DES, RC4, 3DES, Blowfish, RC2, ChaCha20."
+        "Excludes MD5, SHA-1, DES, RC4, 3DES, DSA, Blowfish, RC2, ChaCha20."
     ),
     allowed=frozenset(
         {
@@ -179,7 +179,6 @@ FIPS140 = Policy(
             "RSA",
             "ECDSA",
             "EDDSA",
-            "DSA",
             "DH",
             "ECDH",
             "ML-KEM",
@@ -197,7 +196,9 @@ FIPS140 = Policy(
         "Illustrative allowlist of approved *algorithms* only. It is not a FIPS "
         "140 validation, which requires a certified module, approved modes, and "
         "correct usage that static analysis cannot verify. Approved algorithms "
-        "like RSA/ECDSA are still Shor-broken (see severity findings)."
+        "like RSA/ECDSA are still Shor-broken (see severity findings). Decrypting old "
+        "3DES data and verifying old DSA signatures remain allowed; accept those uses "
+        "in pqsift.toml."
     ),
     families=_DEFAULT_POLICY_FAMILIES | {Family.MAC},
 )

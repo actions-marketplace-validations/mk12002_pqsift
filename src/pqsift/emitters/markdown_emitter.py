@@ -11,7 +11,6 @@ from __future__ import annotations
 from pqsift.core.deadlines import MANDATES, due_text, key_establishment
 from pqsift.core.diff import DiffResult
 from pqsift.core.models import CBOM, Priority
-from pqsift.core.severity import readiness_score
 from pqsift.core.text import printable
 from pqsift.rules.guidance import replacement_for, subject_of
 
@@ -32,7 +31,7 @@ def emit(cbom: CBOM, drift: DiffResult | None = None) -> str:
     mandate = MANDATES[cbom.mandate]
     lines = [MARKER, "## pqsift: cryptography summary", ""]
 
-    score = f"**Readiness score: {readiness_score(cbom.findings)}/100**"
+    score = f"**Readiness score: {cbom.verdict}**"
     if drift is not None and drift.baseline_score is not None:
         score += f" (baseline {drift.baseline_score})"
     lines += [score, ""]
@@ -84,5 +83,12 @@ def emit(cbom: CBOM, drift: DiffResult | None = None) -> str:
         if len(urgent) > _MAX_ROWS:
             lines.append(f"\n{len(urgent) - _MAX_ROWS} more in the full report.")
         lines.append("")
+    missed = [*cbom.stats.skipped_reasons, *cbom.stats.partly_read]
+    if missed:
+        lines += [f"<details><summary>Not fully read ({len(missed)})</summary>", ""]
+        lines += [f"- {_code(reason)}" for reason in missed[:_MAX_ROWS]]
+        if len(missed) > _MAX_ROWS:
+            lines.append(f"- {len(missed) - _MAX_ROWS} more")
+        lines += ["", "</details>", ""]
     lines.append(f"Deadlines: {mandate.name} ({mandate.basis}).")
     return "\n".join(lines) + "\n"

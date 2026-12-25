@@ -19,7 +19,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pqsift.core.models import CBOM, Priority
-from pqsift.core.severity import readiness_score
 from pqsift.core.text import printable
 
 #: (algorithm, file path, priority) -> identity of a finding for drift purposes
@@ -126,7 +125,7 @@ def diff_scan(baseline_path: Path, cbom: CBOM) -> DiffResult:
         for f in cbom.findings
         if f.accepted_reason is None
     )
-    return _compare(_load(baseline_path), (current, readiness_score(cbom.findings)))
+    return _compare(_load(baseline_path), (current, cbom.readiness))
 
 
 def _compare(

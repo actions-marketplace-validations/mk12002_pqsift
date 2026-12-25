@@ -9,6 +9,7 @@ args=(scan "${PQSIFT_PATH:-.}" --format all --out "$OUT")
 [ -n "${PQSIFT_FAIL_ON:-}" ] && args+=(--fail-on "$PQSIFT_FAIL_ON")
 [ -n "${PQSIFT_POLICY:-}" ] && args+=(--policy "$PQSIFT_POLICY")
 [ -n "${PQSIFT_MANDATE:-}" ] && args+=(--mandate "$PQSIFT_MANDATE")
+[ "${PQSIFT_REQUIRE_COMPLETE:-false}" = "true" ] && args+=(--require-complete)
 
 # On a pull request, scan the base commit too, so that only new findings gate.
 if [ "${PQSIFT_NEW_ONLY:-true}" = "true" ] && [ -n "${PQSIFT_BASE_SHA:-}" ]; then
@@ -18,7 +19,8 @@ if [ "${PQSIFT_NEW_ONLY:-true}" = "true" ] && [ -n "${PQSIFT_BASE_SHA:-}" ]; the
     git fetch --quiet --depth=1 origin "$PQSIFT_BASE_SHA"
   git worktree add --quiet --detach "$work/base" "$PQSIFT_BASE_SHA"
   if [ -e "$work/base/${PQSIFT_PATH:-.}" ]; then
-    pqsift scan "$work/base/${PQSIFT_PATH:-.}" --format cbom --out "$work/report" --quiet
+    pqsift scan "$work/base/${PQSIFT_PATH:-.}" --format cbom --out "$work/report" --quiet ||
+      [ $? -eq 1 ] # a gate set in pqsift.toml may fail on the old code; the report is written
     args+=(--baseline "$work/report/cbom.json")
   fi
   git worktree remove --force "$work/base"

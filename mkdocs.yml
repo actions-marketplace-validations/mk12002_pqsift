@@ -1,9 +1,10 @@
 site_name: pqsift
 site_description: Find the cryptography in your code, see what quantum computers will break, and get a plan to fix it.
 site_author: Mohit Kumar
-copyright: Copyright &copy; 2026 Mohit Kumar and pqsift contributors. Apache-2.0.
+copyright: Copyright &copy; 2026 Mohit Kumar · Apache-2.0
 site_url: https://mk12002.github.io/pqsift/
 repo_url: https://github.com/mk12002/pqsift
+edit_uri: edit/main/docs/
 repo_name: mk12002/pqsift
 docs_dir: docs
 
@@ -15,24 +16,39 @@ exclude_docs: |
 
 theme:
   name: material
+  icon:
+    logo: material/lock
+    repo: fontawesome/brands/github
   palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Follow system
     - media: "(prefers-color-scheme: light)"
       scheme: default
       primary: indigo
+      accent: indigo
       toggle:
         icon: material/weather-night
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
       primary: indigo
+      accent: indigo
       toggle:
         icon: material/weather-sunny
         name: Switch to light mode
   features:
+    - navigation.instant
+    - navigation.tracking
     - navigation.sections
     - navigation.top
+    - toc.follow
     - content.code.copy
+    - content.code.annotate
+    - content.action.edit
     - search.suggest
+    - search.highlight
 
 markdown_extensions:
   - admonition

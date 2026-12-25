@@ -28,7 +28,7 @@ other tools side by side. If something here is out of date, please open an issue
 - **You run SonarQube and write mostly Java:** CBOMkit's plugin works on real syntax trees and
   resolves more than pqsift's patterns.
 - **You ship containers:** cbomkit-theia or qunoq-scanner. pqsift reads folders, not images. For
-  binaries, qunoq-scanner specialises in them; pqsift covers the common formats.
+  binaries, qunoq-scanner specializes in them; pqsift covers the common formats.
 - **You need what a server really negotiates:** testssl.sh or sslyze.
 - **You need to know whether cryptography is used correctly** (repeated nonces, fixed IVs): CodeQL
   or Semgrep.

@@ -12,7 +12,7 @@ body:
     attributes:
       label: pqsift version
       description: Output of `pqsift version`
-      placeholder: "pqsift 0.5.0"
+      placeholder: "pqsift 0.6.0"
     validations:
       required: true
   - type: input

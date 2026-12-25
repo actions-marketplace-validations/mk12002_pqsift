@@ -6,7 +6,8 @@ Contract:
                         [--policy cnsa2|cnsa1|fips140|pqc-kex]
                         [--mandate nist|us-federal] [--as-of YYYY-MM-DD]
                         [--exclude GLOB]... [--skip-build-output]
-                        [--languages py,java,...] [--quiet] [--verbose]
+                        [--languages py,java,...] [--require-complete]
+                        [--cyclonedx 1.6|1.7] [--quiet] [--verbose]
     pqsift plan <path> [--mandate nist|us-federal] [--format md|json] [--out FILE]
     pqsift diff <baseline.json> <current.json> [--fail-on-new P0|P1|P2|P3]
                         [--format text|json] [--out FILE]
@@ -19,7 +20,7 @@ Contract:
     pqsift version
 
 Exit codes: 0 = success; 1 = a gate was met (--fail-on, --policy, --mandate,
---fail-on-new); 2 = usage error. A malformed input file never crashes a scan:
+--fail-on-new, --require-complete); 2 = usage error. A malformed input file never crashes a scan:
 it is skipped with a warning in the scan summary. ``pqsift .`` is short for
 ``pqsift scan .``. Findings accepted in
 pqsift.toml never trip a gate.
@@ -28,6 +29,7 @@ pqsift.toml never trip a gate.
 from __future__ import annotations
 
 import argparse
+import difflib
 import logging
 import os
 import re
@@ -153,6 +155,17 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="per-file size cap in bytes (default: 1000000; overrides pqsift.toml [scan])",
     )
+    scan_parser.add_argument(
+        "--require-complete",
+        action="store_true",
+        help="exit 1 if nothing could be analyzed or a file was not fully read",
+    )
+    scan_parser.add_argument(
+        "--cyclonedx",
+        choices=["1.6", "1.7"],
+        default="1.6",
+        help="CycloneDX version of cbom.json (default: 1.6)",
+    )
     scan_parser.add_argument("--quiet", action="store_true", help="suppress progress output")
     scan_parser.add_argument(
         "-v", "--verbose", action="store_true", help="emit diagnostic logging to stderr"
@@ -259,7 +272,16 @@ def _with_default_command(argv: list[str]) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     """Entry point for the ``pqsift`` console script."""
     parser = build_parser()
-    args = parser.parse_args(_with_default_command(sys.argv[1:] if argv is None else argv))
+    argv = _with_default_command(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] not in _COMMANDS and not argv[0].startswith("-"):
+        close = difflib.get_close_matches(argv[0], sorted(_COMMANDS), n=1)
+        hint = f"did you mean '{close[0]}'?" if close else "see 'pqsift --help'"
+        print(
+            f"error: '{printable(argv[0])}' is neither a command nor an existing path: {hint}",
+            file=sys.stderr,
+        )
+        return 2
+    args = parser.parse_args(argv)
 
     if args.command == "version":
         print(f"pqsift {__version__}")
@@ -302,8 +324,10 @@ def _scan_with_config(target: Path) -> CBOM:
         exclude=tuple(config.exclude),
         max_bytes=config.max_file_bytes or DEFAULT_MAX_FILE_BYTES,
     )
-    for warning in [*cbom.stats.warnings, *warnings]:
+    for warning in [*cbom.stats.warnings, *warnings, *cbom.stats.partly_read]:
         print(f"warning: {printable(warning)}", file=sys.stderr)
+    if cbom.coverage == "none":
+        print(f"warning: {cbom.verdict}", file=sys.stderr)
     return cbom
 
 
@@ -499,7 +523,7 @@ def _run_scan(args: argparse.Namespace) -> int:
 
     out_dir = Path(args.out)
     emitters = {
-        "cbom": cbom_emitter.emit,
+        "cbom": lambda scanned: cbom_emitter.emit(scanned, args.cyclonedx),
         "html": html_emitter.emit,
         "sarif": sarif_emitter.emit,
         "md": lambda scanned: markdown_emitter.emit(scanned, drift),
@@ -575,6 +599,9 @@ def _run_scan(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             exit_code = 1
+    if (args.require_complete or scan_config.require_complete) and cbom.coverage != "complete":
+        print(f"coverage gate: the scan is '{cbom.coverage}', not complete", file=sys.stderr)
+        exit_code = 1
     return exit_code
 
 
@@ -625,7 +652,6 @@ def _print_first_steps(cbom: CBOM) -> None:
 
 def _print_summary(cbom: CBOM) -> None:
     from pqsift.core.deadlines import key_establishment
-    from pqsift.core.severity import readiness_score
 
     counts = cbom.priority_counts()
     summary = "  ".join(
@@ -637,7 +663,7 @@ def _print_summary(cbom: CBOM) -> None:
         f"({cbom.stats.files_skipped} skipped): {len(cbom.findings)} findings"
     )
     print(f"priorities: {summary}")
-    print(f"readiness score: {readiness_score(cbom.findings)}/100")
+    print(f"readiness score: {cbom.verdict}")
     kex = key_establishment(cbom)
     if kex.percent_ready is not None:
         print(
@@ -646,12 +672,13 @@ def _print_summary(cbom: CBOM) -> None:
             f"{kex.post_quantum} post-quantum)"
         )
     _print_first_steps(cbom)
-    if cbom.stats.skipped_reasons:
-        shown = cbom.stats.skipped_reasons[:10]
-        print(f"not read ({len(cbom.stats.skipped_reasons)}):", file=sys.stderr)
+    missed = [*cbom.stats.partly_read, *cbom.stats.skipped_reasons]
+    if missed:
+        shown = missed[:10]
+        print(f"not fully read ({len(missed)}):", file=sys.stderr)
         for reason in shown:
             print(f"  - {printable(reason)}", file=sys.stderr)
-        if len(cbom.stats.skipped_reasons) > len(shown):
+        if len(missed) > len(shown):
             print("  - ...", file=sys.stderr)
 
 

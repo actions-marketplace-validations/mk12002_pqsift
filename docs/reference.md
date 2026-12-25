@@ -18,6 +18,8 @@ that has the name of a command (`plan`, `diff`, ...) needs the long form.
 | `--skip-build-output` | flag | off | leave out `dist`, `build` and `target` (files in `.gitignore` are always left out) |
 | `--languages LIST` | `py,java,js,go,c,rust,csharp,ruby,php,swift` | all | limit the language detectors |
 | `--max-file-bytes N` | positive integer | 1000000 | skip larger text files; compiled files have their own limit of 64 MB |
+| `--require-complete` | flag | off | exit 1 if nothing could be analyzed or a file was not fully read |
+| `--cyclonedx` | `1.6`, `1.7` | `1.6` | CycloneDX version of `cbom.json` |
 | `--quiet` | flag | off | no summary on screen |
 | `-v`, `--verbose` | flag | off | diagnostics on stderr |
 
@@ -70,7 +72,7 @@ pqsift review . --provider ollama --model MODEL   # on your own computer, no key
 | Option | Default | Meaning |
 |---|---|---|
 | `--provider` | `PQSIFT_AI_PROVIDER`, or the only one with a key | who to ask |
-| `--model` | `PQSIFT_AI_MODEL` | required; pqsift has no favourite |
+| `--model` | `PQSIFT_AI_MODEL` | required; pqsift has no favorite |
 | `--base-url` | `PQSIFT_AI_BASE_URL` | another address for the provider |
 | `--limit N` | 20 | how many findings, most urgent first; five per request |
 | `--include-tests` | off | also review findings in tests |
@@ -119,7 +121,7 @@ no network access and refuses paths outside `--root` (default: the current folde
 | Code | Meaning |
 |---|---|
 | 0 | finished, no gate failed |
-| 1 | a gate failed: `--fail-on`, `--policy`, `--mandate` or `--fail-on-new` |
+| 1 | a gate failed: `--fail-on`, `--policy`, `--mandate`, `--require-complete` or `--fail-on-new` |
 | 2 | wrong usage: missing path, invalid option, unreadable CBOM; or the report would be written through a symlink |
 
 ## Deadlines
@@ -131,8 +133,18 @@ no network access and refuses paths outside `--root` (default: the current folde
 
 Source for both: NIST IR 8547 (October 2026), which also states the dates that Executive Order
 14412 and OMB M-26-15 set for US federal high value assets and high impact systems. NIST
-*deprecates* the same algorithms after 2030, five years before disallowing them. SHA-1, SHA-224
-and 3DES end after 2030 in both schedules. Findings that are unsafe today show `now`.
+*deprecates* the same algorithms after 2030, five years before disallowing them. SHA-1 and
+SHA-224 end after 2030 in both schedules.
+
+`now` marks what is unsafe today and what NIST no longer allows for new data:
+
+- **3DES encryption**, [disallowed after 2023](https://csrc.nist.gov/news/2023/nist-to-withdraw-sp-800-67-rev-2).
+  Decrypting existing data is still allowed.
+- **DSA signing**, [removed by FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final) and ended with the
+  withdrawal of FIPS 186-4 in February 2024. Verifying old signatures is still allowed.
+
+pqsift assumes the stricter case. Record a decrypt-only or verify-only use as accepted in
+`pqsift.toml`.
 
 Without `--mandate`, reports quote the `nist` dates and nothing is gated on them.
 
@@ -143,7 +155,7 @@ Without `--mandate`, reports quote the `nist` dates and nothing is gated on them
 | `pqc-kex` | nothing establishes keys or encrypts with quantum-vulnerable public-key cryptography; ML-KEM and hybrids pass |
 | `cnsa2` | NSA CNSA 2.0: AES-256, SHA-384/512, ML-KEM-1024, ML-DSA-87, LMS/XMSS |
 | `cnsa1` | NSA CNSA 1.0, pre-quantum: P-384, RSA and DH of at least 3072 bits |
-| `fips140` | illustrative list of FIPS-approved algorithms |
+| `fips140` | illustrative list of FIPS-approved algorithms; 3DES and DSA are not on it |
 
 Sizes, curves and parameter sets are checked where the source names them. A pass is not a
 certificate of compliance.
@@ -180,7 +192,7 @@ score. An entry without a reason is rejected with a warning. A malformed file ac
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: mk12002/pqsift@v0.5.0
+- uses: mk12002/pqsift@v0.6.0
   with:
     fail-on: P0
 ```
@@ -207,11 +219,26 @@ pqsift scan base-checkout --format cbom --out base
 pqsift scan . --format all --baseline base/cbom.json --fail-on P0
 ```
 
-`summary.md` is written for posting as a comment.
+`summary.md` is written for posting as a comment. There is a ready-made
+[GitLab CI job](https://github.com/mk12002/pqsift/blob/main/docs/examples/gitlab-ci.yml).
+
+## Coverage
+
+Every report says how much was read, as `pqsift:coverage` in the CBOM and `coverage` in SARIF:
+
+| Value | Meaning | Score |
+|---|---|---|
+| `complete` | everything pqsift reads was read | 0 to 100 |
+| `partial` | some files were too large, unreadable or not valid Python; they are listed | 0 to 100, marked partial |
+| `none` | nothing pqsift reads was found | *not analyzed*, no number |
+
+Binary data such as images does not count against coverage. `--require-complete` accepts only `complete`.
 
 ## CBOM contents
 
-CycloneDX 1.6 JSON. Validated against the official 1.6 and 1.7 schemas. Extra facts are in
+CycloneDX 1.6 JSON, or 1.7 with `--cyclonedx 1.7`; both are validated against the official schemas. 1.7
+adds registered names in `algorithmFamily` and `ellipticCurve`. RSA has no family there, because the
+registry divides it by padding, which a key alone does not tell. Extra facts are in
 properties named `pqsift:*`, such as `pqsift:priority` and `pqsift:deadline`. `diff`, `trend` and
 `--baseline` also read older files that use `lattice:*`.
 
