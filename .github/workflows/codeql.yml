@@ -27,6 +27,10 @@ jobs:
         with:
           languages: python
           queries: security-extended
+          # The demo's sample input is weak on purpose: finding that is what pqsift is for.
+          config: |
+            paths-ignore:
+              - space/example-legacy.py
       - name: Autobuild
         uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       - name: Perform CodeQL Analysis
