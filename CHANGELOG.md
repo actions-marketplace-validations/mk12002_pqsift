@@ -32,6 +32,13 @@ All notable changes to pqsift are documented here. The format is based on
 - **Coverage**: files that were not fully read are listed in every report. `--require-complete`,
   `require_complete` in `pqsift.toml` and `require-complete` in the Action turn that into a failure.
 - **`--cyclonedx 1.7`** writes the registered algorithm-family and curve names. 1.6 stays the default.
+- **`--profile cert-in`**: a CBOM checked against the 30 minimum elements of CERT-In, the Indian Computer Emergency
+  Response Team. It says which are filled, which are missing and who can supply them.
+- **`--mandate india-cii` and `--mandate india`**: the dates that the task force of India's National Quantum Mission
+  recommends, 2029 for critical information infrastructure and 2033 for other enterprises.
+- **The CBOM says more**: subject, issuer, start date and format of each certificate, object identifiers, classical
+  security level and functions of each algorithm. Values that cannot be known from the files are still left out.
+- `[[key]]` entries in `pqsift.toml` record the id, state and dates of a key.
 - A [GitLab CI example](docs/examples/gitlab-ci.yml).
 - A browser demo (`space/`) that runs the released package on the visitor's own machine. Nothing is
   uploaded.
@@ -47,6 +54,11 @@ All notable changes to pqsift are documented here. The format is based on
   out `NOTICE`. CI now builds the image on every change.
 - The container base image is pinned by digest.
 - The GitHub release carries the signed build provenance as a file.
+
+### Security
+
+- **The Action stops when pqsift refuses to write.** Before, it went on and showed a `summary.md` that came with the project. As
+  a link, that file could put text from another file on the build machine into the job summary or the pull request comment.
 
 ## [0.5.0] — 2026-12-20
 

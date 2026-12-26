@@ -15,6 +15,18 @@ over the built-in defaults.
     max_file_bytes = 2000000                # per-file size cap
     require_complete = true                 # fail when a file was not fully read
 
+Facts about a key that no file shows can be recorded too. They go into the CBOM and the
+CERT-In report:
+
+.. code-block:: toml
+
+    [[key]]
+    path = "deploy/keys/*.pem"   # as shown in the report; * matches anything
+    id = "kms-2026-014"          # optional, like everything below
+    state = "active"
+    created = 2026-01-10
+    activated = 2026-02-01
+
 Malformed values are ignored with a warning, never applied silently — the
 same fail-safe posture as the acceptance loader.
 """
@@ -23,8 +35,10 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
+from pqsift.core.models import KeyRecord
 from pqsift.core.suppress import ACCEPT_FILENAME, settings_file
 
 _VALID_LANGUAGES = frozenset(
@@ -46,6 +60,10 @@ _VALID_LANGUAGES = frozenset(
         "primitives",
         "binary",
     }
+)
+#: CycloneDX ``relatedCryptoMaterialProperties.state``
+_KEY_STATES = frozenset(
+    {"pre-activation", "active", "suspended", "deactivated", "compromised", "destroyed"}
 )
 _VALID_FAIL_ON = frozenset({"P0", "P1", "P2", "P3"})
 
@@ -132,3 +150,35 @@ def load_scan_config(root: Path) -> tuple[ScanConfig, list[str]]:
             )
 
     return config, warnings
+
+
+def load_key_records(root: Path) -> tuple[list[KeyRecord], list[str]]:
+    """The ``[[key]]`` entries of ``pqsift.toml``, and a warning for each ignored one."""
+    path = settings_file(root)
+    if not path.is_file():
+        return [], []
+    try:
+        entries = tomllib.loads(path.read_text(encoding="utf-8")).get("key", [])
+    except (tomllib.TOMLDecodeError, OSError):
+        return [], []  # load_scan_config already warned
+    records, warnings = [], []
+    for number, entry in enumerate(entries if isinstance(entries, list) else [entries], 1):
+        where = f"{ACCEPT_FILENAME}: [[key]] entry {number}"
+        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+            warnings.append(f"{where} has no path; ignored")
+            continue
+        state = entry.get("state")
+        if state is not None and state not in _KEY_STATES:
+            warnings.append(f"{where}: state must be one of {', '.join(sorted(_KEY_STATES))}")
+            state = None
+        dates = {}
+        for name in ("created", "activated"):
+            try:
+                value = entry.get(name)
+                dates[name] = date.fromisoformat(str(value)[:10]).isoformat() if value else None
+            except ValueError:
+                warnings.append(f"{where}: {name} must be a date such as 2026-01-31")
+                dates[name] = None
+        known = str(entry["id"]) if entry.get("id") else None
+        records.append(KeyRecord(entry["path"], known, state, dates["created"], dates["activated"]))
+    return records, warnings

@@ -5,8 +5,9 @@ byte-identical across runs except for the single ``metadata.timestamp``
 field. Components are ordered by the canonical Finding sort key (priority,
 path, line, algorithm) and all dicts are built in fixed insertion order.
 
-Fields whose values pqsift cannot ground (e.g. ``classicalSecurityLevel``)
-are omitted rather than guessed.
+Fields whose values pqsift cannot ground (e.g. the security level of an RSA
+key of unknown size) are omitted rather than guessed. ``cryptoFunctions`` says
+what an algorithm can do, not which of it the code calls.
 
 1.7 adds a registry of algorithm-family and curve names. RSA gets no family,
 because the registry splits it by padding, which a key alone does not tell.
@@ -18,9 +19,21 @@ import json
 import re
 import uuid
 from collections import Counter
+from pathlib import PurePosixPath
 
 from pqsift.core.deadlines import MANDATES, Mandate, due_text, key_establishment
-from pqsift.core.models import CBOM, KEY_PROTECTION, Family, Finding, Priority, QuantumStatus
+from pqsift.core.facts import SIGNATURE_NAMES, classical_bits, functions, object_identifier
+from pqsift.core.models import (
+    CBOM,
+    KEY_PROTECTION,
+    CryptoAsset,
+    Family,
+    Finding,
+    KeyRecord,
+    Priority,
+    QuantumStatus,
+)
+from pqsift.rules.algorithms import lookup
 
 #: family -> CycloneDX algorithmProperties.primitive
 _PRIMITIVES: dict[Family, str] = {
@@ -100,22 +113,23 @@ _CURVES = {
 SPEC_VERSIONS = ("1.6", "1.7")
 
 
-def _primitive(finding: Finding) -> str:
-    override = _PRIMITIVE_OVERRIDES.get(finding.asset.algorithm)
-    if override:
-        return override
-    family = finding.asset.usage_family
-    if family is None:
-        from pqsift.rules.algorithms import lookup
+def family_of(finding: Finding) -> Family:
+    """What the algorithm is used for here, or its usual family."""
+    if finding.asset.usage_family is not None:
+        return finding.asset.usage_family
+    info = lookup(finding.asset.algorithm)
+    return info.family if info else Family.LIBRARY
 
-        info = lookup(finding.asset.algorithm)
-        family = info.family if info else Family.LIBRARY
-    return _PRIMITIVES[family]
+
+def primitive_of(finding: Finding) -> str:
+    """The CycloneDX primitive."""
+    override = _PRIMITIVE_OVERRIDES.get(finding.asset.algorithm)
+    return override or _PRIMITIVES[family_of(finding)]
 
 
 def _algorithm_properties(finding: Finding, spec: str) -> dict:
     asset = finding.asset
-    properties: dict = {"primitive": _primitive(finding)}
+    properties: dict = {"primitive": primitive_of(finding)}
     if spec != "1.6" and asset.algorithm in _ALGORITHM_FAMILIES:
         properties["algorithmFamily"] = _ALGORITHM_FAMILIES[asset.algorithm]
     parameter_set = asset.parameter_set or (str(asset.key_size) if asset.key_size else None)
@@ -128,6 +142,10 @@ def _algorithm_properties(finding: Finding, spec: str) -> dict:
     if asset.mode:
         mode = asset.mode.lower()
         properties["mode"] = mode if mode in _MODES else "other"
+    if does := functions(asset, family_of(finding)):
+        properties["cryptoFunctions"] = list(does)
+    if (bits := classical_bits(asset)) is not None:
+        properties["classicalSecurityLevel"] = bits
     level = _QUANTUM_LEVELS.get(asset.parameter_set or asset.algorithm)
     if finding.assessment.quantum_status == QuantumStatus.BROKEN:
         level = 0
@@ -136,7 +154,20 @@ def _algorithm_properties(finding: Finding, spec: str) -> dict:
     return properties
 
 
-def _crypto_properties(finding: Finding, spec: str) -> dict:
+def _certificate_properties(asset: CryptoAsset) -> dict:
+    facts = asset.certificate
+    values = {
+        "subjectName": facts.subject if facts else None,
+        "issuerName": facts.issuer if facts else None,
+        "notValidBefore": f"{facts.not_before}T00:00:00Z" if facts and facts.not_before else None,
+        "notValidAfter": f"{asset.not_after}T00:00:00Z" if asset.not_after else None,
+        "certificateFormat": "X.509",
+        "certificateExtension": PurePosixPath(asset.file_path.replace("\\", "/")).suffix[1:],
+    }
+    return {name: value for name, value in values.items() if value}
+
+
+def _crypto_properties(finding: Finding, spec: str, record: KeyRecord | None) -> dict:
     asset = finding.asset
     result: dict = {
         "assetType": "algorithm",
@@ -144,14 +175,21 @@ def _crypto_properties(finding: Finding, spec: str) -> dict:
     }
     if asset.material == "certificate":
         result["assetType"] = "certificate"
-        if asset.not_after:
-            result["certificateProperties"] = {"notValidAfter": f"{asset.not_after}T00:00:00Z"}
+        result["certificateProperties"] = _certificate_properties(asset)
     elif asset.material not in (None, KEY_PROTECTION):
         result["assetType"] = "related-crypto-material"
         kind = asset.material if asset.material in ("private-key", "public-key") else "other"
         result["relatedCryptoMaterialProperties"] = {"type": kind}
         if asset.key_size:
             result["relatedCryptoMaterialProperties"]["size"] = asset.key_size
+        if record is not None:
+            known = {
+                "id": record.id,
+                "state": record.state,
+                "creationDate": f"{record.created}T00:00:00Z" if record.created else None,
+                "activationDate": f"{record.activated}T00:00:00Z" if record.activated else None,
+            }
+            result["relatedCryptoMaterialProperties"] |= {k: v for k, v in known.items() if v}
     elif asset.usage_family == Family.PROTOCOL:
         result["assetType"] = "protocol"
         version = re.fullmatch(r"(?:TLS|SSL)-(\d\.\d)", asset.algorithm)
@@ -160,10 +198,14 @@ def _crypto_properties(finding: Finding, spec: str) -> dict:
             result["protocolProperties"]["version"] = version.group(1)
         elif asset.algorithm.startswith("TLS_"):
             result["protocolProperties"]["cipherSuites"] = [{"name": asset.algorithm}]
+    if result["assetType"] == "algorithm" and (oid := object_identifier(asset)):
+        result["oid"] = oid
     return result
 
 
-def _component(finding: Finding, mandate: Mandate, refs: Counter[str], spec: str) -> dict:
+def _component(
+    finding: Finding, mandate: Mandate, refs: Counter[str], spec: str, record: KeyRecord | None
+) -> dict:
     asset, assessment = finding.asset, finding.assessment
     ref = f"{asset.algorithm}@{asset.file_path}:{asset.line_number}"
     refs[ref] += 1
@@ -176,7 +218,7 @@ def _component(finding: Finding, mandate: Mandate, refs: Counter[str], spec: str
             "type": "cryptographic-asset",
             "bom-ref": ref,
             "name": asset.algorithm,
-            "cryptoProperties": _crypto_properties(finding, spec),
+            "cryptoProperties": _crypto_properties(finding, spec, record),
         }
     component["evidence"] = {
         "occurrences": [{"location": asset.file_path, "line": asset.line_number}]
@@ -200,6 +242,13 @@ def _component(finding: Finding, mandate: Mandate, refs: Counter[str], spec: str
     if finding.accepted_reason is not None:
         properties.append({"name": "pqsift:accepted", "value": "true"})
         properties.append({"name": "pqsift:acceptedReason", "value": finding.accepted_reason})
+    if facts := asset.certificate:
+        if facts.signature_oid:
+            name = SIGNATURE_NAMES.get(facts.signature_oid, "unknown")
+            text = f"{name} ({facts.signature_oid})"
+            properties.append({"name": "pqsift:certificateSignature", "value": text})
+        if facts.key:
+            properties.append({"name": "pqsift:certificateKey", "value": facts.key})
     if asset.snippet:
         properties.append({"name": "pqsift:snippet", "value": asset.snippet})
     if asset.note:
@@ -221,7 +270,9 @@ def emit(cbom: CBOM, spec: str = "1.6") -> str:
     score = "not analyzed" if cbom.readiness is None else str(cbom.readiness)
     refs: Counter[str] = Counter()
     mandate = MANDATES[cbom.mandate]
-    components = [_component(f, mandate, refs, spec) for f in findings]
+    components = [
+        _component(f, mandate, refs, spec, cbom.key_record(f.asset.file_path)) for f in findings
+    ]
     readiness = key_establishment(cbom)
     content = json.dumps(components, sort_keys=True, ensure_ascii=False)
     document = {

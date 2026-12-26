@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from fnmatch import fnmatch
 
 #: ``CryptoAsset.material`` of algorithms that protect a key file or keystore
 KEY_PROTECTION = "key-protection"
@@ -106,6 +107,28 @@ _PRIORITY_RANK: dict[Priority, int] = {
 
 
 @dataclass(frozen=True)
+class Certificate:
+    """What an X.509 certificate says about itself. All of it is public data."""
+
+    subject: str | None = None
+    issuer: str | None = None
+    not_before: str | None = None
+    signature_oid: str | None = None
+    key: str | None = None  # algorithm and size of the key it certifies
+
+
+@dataclass(frozen=True)
+class KeyRecord:
+    """What the owner of a key wrote about it in ``pqsift.toml``: no file shows this."""
+
+    path: str
+    id: str | None = None
+    state: str | None = None
+    created: str | None = None
+    activated: str | None = None
+
+
+@dataclass(frozen=True)
 class CryptoAsset:
     """One concrete cryptographic usage matched at a real file and line.
 
@@ -141,6 +164,8 @@ class CryptoAsset:
     password_use: bool = False
     #: certificate expiry (ISO date) when the asset is a parsed certificate
     not_after: str | None = None
+    #: the certificate this asset was read from
+    certificate: Certificate | None = None
 
 
 @dataclass(frozen=True)
@@ -207,6 +232,13 @@ class CBOM:
     stats: ScanStats = field(default_factory=ScanStats)
     #: key of the migration schedule reports quote (see core.deadlines.MANDATES)
     mandate: str = "nist"
+    #: ``[[key]]`` entries of pqsift.toml
+    key_records: list[KeyRecord] = field(default_factory=list)
+
+    def key_record(self, path: str) -> KeyRecord | None:
+        """What the owner recorded about the key in this file."""
+        name = path.replace("\\", "/")
+        return next((r for r in self.key_records if fnmatch(name, r.path)), None)
 
     @property
     def coverage(self) -> str:

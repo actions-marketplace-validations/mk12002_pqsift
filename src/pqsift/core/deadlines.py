@@ -22,7 +22,13 @@ Two dates have already passed and come from other NIST documents:
 The scan cannot always tell encrypting from decrypting, so it assumes the
 stricter case. Record a decrypt-only or verify-only use as accepted.
 
-Dates describe obligations of US federal systems. For everyone else they are
+India's dates come from the roadmap of the task force of the National Quantum Mission
+("Quantum-Safe Ecosystem in India: Roadmap to Quantum Resiliency", Department of Science &
+Technology, May 2026). It sets three milestones: foundations, high-priority systems, full
+migration. A scan cannot tell which system is a high priority, so findings carry the last
+date. The roadmap is a recommendation of the task force, not a law.
+
+The other dates describe obligations of US federal systems. For everyone else they are
 the most widely used planning reference, not law.
 """
 
@@ -43,6 +49,8 @@ from pqsift.rules.algorithms import lookup
 
 _END_2030 = date(2030, 12, 31)
 _END_2031 = date(2031, 12, 31)
+_END_2029 = date(2029, 12, 31)
+_END_2033 = date(2033, 12, 31)
 _END_2035 = date(2035, 12, 31)
 _UNSAFE_TODAY = frozenset(
     {ClassicalStatus.BROKEN, ClassicalStatus.BROKEN_USAGE, ClassicalStatus.WEAK_PARAMETERS}
@@ -100,6 +108,22 @@ MANDATES: dict[str, Mandate] = {
         _END_2030,
         _END_2031,
         "post-quantum key establishment by 2030-12-31, signatures by 2031-12-31",
+    ),
+    "india-cii": Mandate(
+        "india-cii",
+        "India task force roadmap, critical information infrastructure",
+        _END_2029,
+        _END_2029,
+        "foundations by 2027-12-31, high-priority systems by 2028-12-31, full migration by "
+        "2029-12-31; a recommendation, not a law",
+    ),
+    "india": Mandate(
+        "india",
+        "India task force roadmap, other enterprises",
+        _END_2033,
+        _END_2033,
+        "foundations by 2028-12-31, high-priority systems by 2030-12-31, full migration by "
+        "2033-12-31; a recommendation, not a law",
     ),
 }
 

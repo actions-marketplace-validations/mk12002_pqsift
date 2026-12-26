@@ -260,3 +260,10 @@ def test_a_long_comment_between_two_words_costs_nothing(blank):
                 if detector.applies_to(path):
                     list(detector.detect(path, text))
             assert time.perf_counter() - start < 5, (suffix, piece)
+
+
+def test_the_action_stops_when_no_report_was_written():
+    """Otherwise it would show a `summary.md` that came with the project, or what it links to."""
+    script = (Path(__file__).parents[1] / "scripts" / "github_action.sh").read_text(encoding="utf-8")
+    refused = script.index('[ "$code" -le 1 ] || exit "$code"')
+    assert script.index('pqsift "${args[@]}"') < refused < script.index('cat "$OUT/summary.md"')
