@@ -64,6 +64,11 @@ There are now dates attached, all stated in NIST IR 8547 (October 2026):
 
 Outside the US government these are planning references, not law.
 
+**India:** the [roadmap of the National Quantum Mission's task force](https://www.dst.gov.in/static/uploads/2026/07/dba5f97fa8f4c8db5ef668306548a470.pdf)
+(May 2026) recommends full migration by the end of **2029** for critical information infrastructure and
+**2033** for other enterprises. Buyers would ask vendors for a CBOM from FY 2026-27 and require one from
+FY 2027-28.
+
 ## What you get
 
 | Command | Result |
@@ -71,7 +76,8 @@ Outside the US government these are planning references, not law.
 | `pqsift .` | short for `pqsift scan .`: HTML report, CycloneDX CBOM, SARIF, or a Markdown summary |
 | `pqsift plan .` | ordered migration plan with file locations, deadlines and example code |
 | `pqsift scan . --policy pqc-kex` | fails if anything still establishes keys with quantum-vulnerable cryptography |
-| `pqsift scan . --mandate us-federal` | fails on anything past its deadline |
+| `pqsift scan . --mandate us-federal` | fails on anything past its deadline (also `nist`, `india`, `india-cii`) |
+| `pqsift scan . --profile cert-in` | shows which of CERT-In's 30 minimum CBOM elements are filled, which are missing, and who can supply them |
 | `pqsift diff old.json new.json` | what a change added or removed |
 | `pqsift trend q1.json q2.json` | progress over time |
 | `pqsift review .` | optional: an AI model of your choice says what each finding is really used for |
@@ -99,6 +105,24 @@ Outside the US government these are planning references, not law.
   Bundler, Composer and NuGet.
 - **Post-quantum and quantum key usage:** ML-KEM, ML-DSA, SLH-DSA, HQC, hybrids such as
   `X25519MLKEM768`, and clients of the ETSI GS QKD 014 key-delivery interface.
+
+## CERT-In report (India)
+
+CERT-In, the Indian Computer Emergency Response Team, lists 30 minimum elements for a CBOM in its
+[technical guidelines, version 2.0](https://www.cert-in.org.in/PDF/TechnicalGuidelines-on-SBOM,QBOM&CBOM,AIBOM_and_HBOM_ver2.0.pdf).
+
+```bash
+pqsift scan . --profile cert-in --out report      # cert-in.md and cbom.json
+```
+
+```text
+CERT-In minimum elements: 25 of 30 filled, 2 partly, 2 missing, 1 not applicable
+```
+
+`cert-in.md` lists every element, what is missing, and where to get it. Some facts are in no file, such
+as the day a key was activated. pqsift leaves these open instead of guessing; you can record them in
+[`pqsift.toml`](https://github.com/mk12002/pqsift/blob/main/docs/reference.md#pqsifttoml). The report
+shows coverage. It does not certify compliance.
 
 ## Use it in CI
 

@@ -28,6 +28,9 @@ fi
 
 code=0
 pqsift "${args[@]}" || code=$?
+# Nothing was written. A file found there came with the project, and could be a link to
+# something on this machine that would then be shown to everybody.
+[ "$code" -le 1 ] || exit "$code"
 
 if [ -f "$OUT/summary.md" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   cat "$OUT/summary.md" >>"$GITHUB_STEP_SUMMARY"

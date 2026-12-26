@@ -38,7 +38,7 @@ from pqsift.core.der import (
 from pqsift.core.der import children as _children
 from pqsift.core.der import decode_oid as _decode_oid
 from pqsift.core.der import read_tlv as _read_tlv
-from pqsift.core.models import KEY_PROTECTION, Confidence, CryptoAsset, Family
+from pqsift.core.models import KEY_PROTECTION, Certificate, Confidence, CryptoAsset, Family
 from pqsift.detectors.base import Detector, make_snippet
 from pqsift.rules.algorithms import lookup
 from pqsift.rules.names import canonical_curve, parse
@@ -612,6 +612,9 @@ class ConfigDetector(Detector):
             usage_family=Family.SIGNATURE,
             material=material,
             not_after=facts.not_after,
+            certificate=None
+            if material != "certificate"
+            else Certificate(facts.subject, facts.issuer, facts.not_before, oid, facts.key_text),
         )
         if der and der[0] != 0x30:
             return  # decodes cleanly to something that is not a certificate at all
@@ -815,6 +818,15 @@ class CertificateFacts:
     curve: str | None = None
     parameter_set: str | None = None
     not_after: str | None = None
+    not_before: str | None = None
+    subject: str | None = None
+    issuer: str | None = None
+
+    @property
+    def key_text(self) -> str | None:
+        """``RSA 2048``, ``ECDSA P-256``."""
+        detail = self.parameter_set or self.curve or self.key_size
+        return f"{self.key_algorithm} {detail or ''}".strip() if self.key_algorithm else None
 
 
 def _spki_parameters(der: bytes | None) -> tuple[int | None, str | None]:
@@ -870,8 +882,45 @@ def certificate_facts(der: bytes | None, request: bool = False) -> CertificateFa
     if len(fields) < 6:
         return CertificateFacts()
     validity = _children(fields[3][1])
-    not_after = _der_date(validity[1][0], validity[1][1]) if len(validity) == 2 else None
-    return _key_facts(fields[5][2], not_after)
+    dates = [_der_date(tag, value) for tag, value, _ in validity] if len(validity) == 2 else []
+    not_before, not_after = dates or (None, None)
+    return replace(
+        _key_facts(fields[5][2], not_after),
+        not_before=not_before,
+        subject=_distinguished_name(fields[4][1]),
+        issuer=_distinguished_name(fields[2][1]),
+    )
+
+
+#: attribute types of a distinguished name (RFC 4514)
+_NAME_PARTS = {
+    "2.5.4.3": "CN",
+    "2.5.4.5": "serialNumber",
+    "2.5.4.6": "C",
+    "2.5.4.7": "L",
+    "2.5.4.8": "ST",
+    "2.5.4.10": "O",
+    "2.5.4.11": "OU",
+    "0.9.2342.19200300.100.1.25": "DC",
+    "1.2.840.113549.1.9.1": "emailAddress",
+}
+
+
+def _distinguished_name(value: bytes) -> str | None:
+    """A Name as text: ``CN=example.org, O=Example``."""
+    parts = []
+    for _, group, _ in _children(value)[:40]:
+        for _, pair, _ in _children(group):
+            fields = _children(pair)
+            if len(fields) != 2 or fields[0][0] != 0x06:
+                continue
+            kind = _decode_oid(fields[0][1]) or "?"
+            encoding = "utf-16-be" if fields[1][0] == 0x1E else "utf-8"
+            text = fields[1][1][:200].decode(encoding, "replace")
+            shown = "".join(c if c.isprintable() else "?" for c in text)
+            shown = re.sub(r"([,+\\])", r"\\\1", shown)
+            parts.append(f"{_NAME_PARTS.get(kind, kind)}={shown}")
+    return ", ".join(parts) or None
 
 
 def _key_facts(spki: bytes, not_after: str | None) -> CertificateFacts:
