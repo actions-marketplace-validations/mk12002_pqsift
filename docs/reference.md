@@ -12,7 +12,8 @@ that has the name of a command (`plan`, `diff`, ...) needs the long form.
 | `--fail-on` | `P0` to `P3` | none | exit 1 if a finding is at or above this priority |
 | `--baseline CBOM` | earlier `cbom.json` | none | `--fail-on` then counts only findings that are new since it |
 | `--policy` | `pqc-kex`, `cnsa2`, `cnsa1`, `fips140` | none | exit 1 on violations of a profile |
-| `--mandate` | `nist`, `us-federal` | none | exit 1 if a finding is past its deadline |
+| `--mandate` | `nist`, `us-federal`, `india-cii`, `india` | none | exit 1 if a finding is past its deadline |
+| `--profile` | `cert-in` | none | also write `cert-in.md`, the CBOM checked against [CERT-In's minimum elements](#cert-in-report), and `cbom.json` |
 | `--as-of` | `YYYY-MM-DD` | today | the date `--mandate` compares with |
 | `--exclude GLOB` | repeatable | none | paths to skip |
 | `--skip-build-output` | flag | off | leave out `dist`, `build` and `target` (files in `.gitignore` are always left out) |
@@ -39,7 +40,7 @@ code in the language concerned.
 
 | Option | Values | Default |
 |---|---|---|
-| `--mandate` | `nist`, `us-federal` | `nist` |
+| `--mandate` | `nist`, `us-federal`, `india-cii`, `india` | `nist` |
 | `--format` | `md`, `json` | `md` |
 | `--out FILE` | path | screen |
 
@@ -130,11 +131,24 @@ no network access and refuses paths outside `--root` (default: the current folde
 |---|---|---|
 | `nist` | 2035-12-31 | 2035-12-31 |
 | `us-federal` | 2030-12-31 | 2031-12-31 |
+| `india-cii` | 2029-12-31 | 2029-12-31 |
+| `india` | 2033-12-31 | 2033-12-31 |
 
-Source for both: NIST IR 8547 (October 2026), which also states the dates that Executive Order
+The two schedules for India are the full-migration dates of the task force of the National Quantum
+Mission: *[Report on Quantum-Safe Ecosystem in India](https://www.dst.gov.in/static/uploads/2026/07/dba5f97fa8f4c8db5ef668306548a470.pdf)*,
+Department of Science & Technology, May 2026. `india-cii` is for critical information infrastructure,
+`india` for other enterprises. The task force recommends them; they are not law. It also sets earlier
+milestones, which depend on facts a scan cannot see:
+
+| | Foundations | High-priority systems | Full migration |
+|---|---|---|---|
+| Critical information infrastructure | 2027-12-31 | 2028-12-31 | 2029-12-31 |
+| Other enterprises | 2028-12-31 | 2030-12-31 | 2033-12-31 |
+
+Source for `nist` and `us-federal`: NIST IR 8547 (October 2026), which also states the dates that Executive Order
 14412 and OMB M-26-15 set for US federal high value assets and high impact systems. NIST
 *deprecates* the same algorithms after 2030, five years before disallowing them. SHA-1 and
-SHA-224 end after 2030 in both schedules.
+SHA-224 end after 2030, and what is due earlier keeps its earlier date in every schedule.
 
 `now` marks what is unsafe today and what NIST no longer allows for new data:
 
@@ -166,6 +180,32 @@ pqsift lists clients of the ETSI GS QKD 014 key-delivery interface as inventory.
 priority and do not count as post-quantum key establishment, because the requirement is met with
 ML-KEM, not with QKD.
 
+## CERT-In report
+
+`pqsift scan . --profile cert-in` compares the CBOM with Table 9 of CERT-In's
+[Technical Guidelines on SBOM, QBOM & CBOM, AIBOM and HBOM, version 2.0](https://www.cert-in.org.in/PDF/TechnicalGuidelines-on-SBOM,QBOM&CBOM,AIBOM_and_HBOM_ver2.0.pdf)
+(9 July 2025).
+
+| Asset type | Minimum elements |
+|---|---|
+| Algorithms (8) | name, asset type, primitive, mode, crypto functions, classical security level, OID, list |
+| Keys (7) | name, asset type, id, state, size, creation date, activation date |
+| Protocols (5) | name, asset type, version, cipher suites, OID |
+| Certificates (10) | name, asset type, subject, issuer, not valid before, not valid after, signature algorithm, public key, format, extension |
+
+- An element is *filled*, *partly filled*, *missing* or *not applicable*. A hash has no mode, and TLS has no
+  registered OID.
+- The same algorithm in 40 places is one asset. A certificate is one asset too.
+- The classical security level follows NIST SP 800-57 Part 1. A size between two rows gets the lower row,
+  and an algorithm that is broken or whose size is unknown gets none.
+- *Crypto functions* are what the algorithm can do, not which of them your code calls.
+- *Id* is the place where the key was found, unless you record a better one.
+- The state and dates of a key are in no file. Record them under `[[key]]`, see below.
+
+`cbom.json` holds the same values in CycloneDX fields. The report shows coverage of the elements. It is not a
+certificate of compliance, and it covers only what a scan of the files can find: keys in a cloud key
+service or an HSM have to be added by hand.
+
 ## `pqsift.toml`
 
 Read from the folder being scanned. A `lattice.toml` from before the project was renamed still works
@@ -183,6 +223,13 @@ exclude = ["third_party/**"]
 languages = ["py", "go"]
 fail_on = "P0"
 max_file_bytes = 2000000
+
+[[key]]                               # facts for the CBOM that no file shows
+path = "deploy/keys/*.pem"            # required: as shown in the report
+id = "kms-2026-014"
+state = "active"                      # pre-activation, active, suspended, deactivated, compromised, destroyed
+created = 2026-01-10
+activated = 2026-02-01
 ```
 
 An accepted finding stays in every report, marked with its reason, but leaves the gates and the

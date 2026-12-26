@@ -58,7 +58,7 @@
   <rect x="790" y="120" width="140" height="86" rx="10" fill="#313244" stroke="#89b4fa"/>
   <text x="860" y="152" fill="#89b4fa" font-size="14" font-weight="700" text-anchor="middle">CBOM JSON</text>
   <text x="860" y="172" fill="#a6adc8" font-size="11" text-anchor="middle">CycloneDX 1.6 or 1.7</text>
-  <text x="860" y="188" fill="#a6adc8" font-size="11" text-anchor="middle">diffable in CI</text>
+  <text x="860" y="188" fill="#a6adc8" font-size="11" text-anchor="middle">CERT-In profile · diffable</text>
 
   <rect x="790" y="227" width="140" height="86" rx="10" fill="#313244" stroke="#a6e3a1"/>
   <text x="860" y="259" fill="#a6e3a1" font-size="14" font-weight="700" text-anchor="middle">HTML report</text>
@@ -82,5 +82,5 @@
   <!-- Gates strip -->
   <rect x="30" y="460" width="900" height="66" rx="10" fill="#181825" stroke="#45475a"/>
   <text x="480" y="486" fill="#cdd6f4" font-size="13.5" font-weight="700" text-anchor="middle">CI gates</text>
-  <text x="480" y="510" fill="#a6adc8" font-size="12.5" text-anchor="middle">--fail-on P0   ·   --baseline (only NEW findings)   ·   --policy pqc-kex   ·   --mandate nist   ·   --require-complete   —   same input, same output</text>
+  <text x="480" y="510" fill="#a6adc8" font-size="12.5" text-anchor="middle">--fail-on P0   ·   --baseline (only NEW findings)   ·   --policy pqc-kex   ·   --mandate nist, india   ·   --require-complete   —   same input, same output</text>
 </svg>

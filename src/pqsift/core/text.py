@@ -25,6 +25,16 @@ _TEST_PATH = re.compile(
 )
 
 
+def md_cell(text: object) -> str:
+    """Untrusted text for one Markdown table cell: no line break, no column, no markup."""
+    cleaned = printable(" ".join(str(text).split()))
+    if cleaned in {"**missing**", ""}:
+        return cleaned
+    for character in "\\|`[]<>*_":
+        cleaned = cleaned.replace(character, "\\" + character)
+    return cleaned
+
+
 def in_tests(path: str) -> bool:
     """Whether a file is a test or test data, going by its name."""
     return _TEST_PATH.search(path.replace("\\", "/")) is not None

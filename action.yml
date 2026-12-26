@@ -19,7 +19,7 @@ inputs:
     description: Compliance profile to enforce (cnsa2, cnsa1, fips140 or pqc-kex)
     default: ""
   mandate:
-    description: Migration schedule to enforce (nist or us-federal)
+    description: Migration schedule to enforce (nist, us-federal, india-cii or india)
     default: ""
   require-complete:
     description: Fail when nothing could be analyzed or a file was not fully read

@@ -4,11 +4,12 @@ Contract:
     pqsift [scan] <path> [--format cbom|html|sarif|md|all] [--out DIR]
                         [--fail-on P0|P1|P2|P3] [--baseline CBOM]
                         [--policy cnsa2|cnsa1|fips140|pqc-kex]
-                        [--mandate nist|us-federal] [--as-of YYYY-MM-DD]
+                        [--mandate nist|us-federal|india-cii|india] [--as-of YYYY-MM-DD]
+                        [--profile cert-in]
                         [--exclude GLOB]... [--skip-build-output]
                         [--languages py,java,...] [--require-complete]
                         [--cyclonedx 1.6|1.7] [--quiet] [--verbose]
-    pqsift plan <path> [--mandate nist|us-federal] [--format md|json] [--out FILE]
+    pqsift plan <path> [--mandate nist|us-federal|india-cii|india] [--format md|json] [--out FILE]
     pqsift diff <baseline.json> <current.json> [--fail-on-new P0|P1|P2|P3]
                         [--format text|json] [--out FILE]
     pqsift trend <cbom.json>...
@@ -46,12 +47,14 @@ from pqsift.core.text import printable
 if TYPE_CHECKING:
     from pqsift.core.diff import DiffResult
 
+_MANDATES = ("nist", "us-federal", "india-cii", "india")
 _FORMATS = ("cbom", "html", "sarif", "md", "all")
 _OUTPUT_FILES = {
     "cbom": "cbom.json",
     "html": "report.html",
     "sarif": "findings.sarif",
     "md": "summary.md",
+    "cert-in": "cert-in.md",
 }
 
 
@@ -126,11 +129,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     scan_parser.add_argument(
         "--mandate",
-        choices=["nist", "us-federal"],
+        choices=_MANDATES,
         help=(
             "migration schedule: reports quote its dates, and the scan exits 1 if a "
             "finding is past its date (reports quote 'nist' by default, without gating)"
         ),
+    )
+    scan_parser.add_argument(
+        "--profile",
+        choices=["cert-in"],
+        help="also write cert-in.md: which of CERT-In's 30 minimum CBOM elements are filled, "
+        "which are missing, and how to get them (writes cbom.json too)",
     )
     scan_parser.add_argument(
         "--as-of",
@@ -197,7 +206,7 @@ def build_parser() -> argparse.ArgumentParser:
     plan_parser = sub.add_parser("plan", help="print an ordered post-quantum migration plan")
     plan_parser.add_argument("path", nargs="?", default=".", help="file or directory to scan")
     plan_parser.add_argument(
-        "--mandate", choices=["nist", "us-federal"], default="nist", help="migration schedule"
+        "--mandate", choices=_MANDATES, default="nist", help="migration schedule"
     )
     plan_parser.add_argument("--format", choices=["md", "json"], default="md")
     plan_parser.add_argument("--out", metavar="FILE", help="write to FILE instead of stdout")
@@ -460,7 +469,8 @@ def _run_diff(args: argparse.Namespace) -> int:
 
 
 def _run_scan(args: argparse.Namespace) -> int:
-    from pqsift.core.config import load_scan_config
+    from pqsift.core import certin
+    from pqsift.core.config import load_key_records, load_scan_config
     from pqsift.core.deadlines import MANDATES, overdue
     from pqsift.core.diff import CbomLoadError, diff_scan
     from pqsift.core.engine import DEFAULT_MAX_FILE_BYTES, scan
@@ -509,7 +519,8 @@ def _run_scan(args: argparse.Namespace) -> int:
         max_bytes=max_bytes,
         include_build_output=not args.skip_build_output,
     )
-    cbom.stats.warnings.extend(config_warnings)
+    cbom.key_records, key_warnings = load_key_records(config_root)
+    cbom.stats.warnings.extend([*config_warnings, *key_warnings])
     if args.mandate:
         cbom.mandate = args.mandate
 
@@ -529,6 +540,9 @@ def _run_scan(args: argparse.Namespace) -> int:
         "md": lambda scanned: markdown_emitter.emit(scanned, drift),
     }
     selected = list(emitters) if args.format == "all" else [args.format]
+    if args.profile:
+        emitters[args.profile] = certin.render_markdown
+        selected += [f for f in ("cbom", args.profile) if f not in selected]
     linked = _planted_link(target, out_dir, [_OUTPUT_FILES[fmt] for fmt in selected])
     if linked is not None:
         print(
@@ -546,6 +560,8 @@ def _run_scan(args: argparse.Namespace) -> int:
 
     if not args.quiet:
         _print_summary(cbom)
+        if args.profile:
+            print(certin.summary(cbom))
     for warning in cbom.stats.warnings:
         print(f"warning: {printable(warning)}", file=sys.stderr)
 
